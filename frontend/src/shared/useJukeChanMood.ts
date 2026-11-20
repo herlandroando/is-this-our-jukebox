@@ -45,41 +45,41 @@ export const MOOD_PROFILES: Record<MoodKey, MoodProfile> = {
     beatSpeed: "0.45s",
     greetings: [
       {
-        text: "DROP THE BEAT! Lagu ini enerjik banget, ayo goyang semuanya! 🔥⚡",
+        text: "Drop the beat! This track brings serious energy—let's turn it up! 🔥⚡",
         lyric: "\"Feel the electric pulse running through the jukebox!\"",
       },
       {
-        text: "Track Hype terdeteksi! Siap-siap loncat bareng Juke-chan! 🎧💥",
+        text: "Ooh, a high-energy banger! Ready to jump along with me? 🎧💥",
         lyric: "\"Maximum bass overdrive activated!\"",
       },
       {
-        text: "Volume naikin dikit lagi seru nih! Ruangan kita auto pecah! ⚡🔥",
+        text: "Nudge the volume up a notch—this whole room is about to bounce! ⚡🔥",
         lyric: "\"Rhythm never stops, keep the party alive!\"",
       },
     ],
     comboSurges: [
       {
-        text: "ULTRA BASS SURGE!! Jukebox-nya getar kencang banget guys! 🔥🔥🔥",
+        text: "What a surge!! The whole booth is shaking right now! 🔥🔥🔥",
         lyric: "\"MAXIMUM POWER DROP ON REPEAT!\"",
       },
       {
-        text: "Spam teruss! DJ Juke-chan makin semangat nih! ⚡🎧",
+        text: "Keep the hype rolling! You've got me fired up on the decks! ⚡🎧",
         lyric: "\"Crowd is going wild right now!\"",
       },
     ],
     directTaps: [
       {
-        text: "Waktunya drop the bass! Mau request yang lebih kencang lagi? ⚡🎧",
+        text: "Time to drop the bass! Want to queue up something even louder? ⚡🎧",
         lyric: "\"Can't hold back the tempo!\"",
       },
       {
-        text: "Hehe jangan cuma dicolek, ikutan joget dong! 💃🔥",
+        text: "Hehe, don't just poke me—come dance to this one! 💃🔥",
         lyric: "\"Let the rhythm take control!\"",
       },
     ],
     idleLyrics: [
       {
-        text: "Bassline-nya enak parah, gak bisa diem dengerinnya~ ⚡",
+        text: "That bassline is way too good to sit still to~ ⚡",
         lyric: "\"Pumping through the veins, feel the sound!\"",
       },
     ],
@@ -95,41 +95,41 @@ export const MOOD_PROFILES: Record<MoodKey, MoodProfile> = {
     beatSpeed: "1.3s",
     greetings: [
       {
-        text: "Suasana tenang terdeteksi... Paling enak kerja sambil dengerin vibes ini ☕🌧️",
-        lyric: "\"Rintik melodi di sela-sela malam yang sunyi...\"",
+        text: "Easy, mellow vibes coming through... perfect background music to focus to. ☕🌧️",
+        lyric: "\"Soft raindrops drifting past a quiet midnight window...\"",
       },
       {
-        text: "Chill mode activated. Tarik napas, rileks bareng alunan melodi~ 💜🍃",
+        text: "Chill mode on. Take a breather and let this melody carry you~ 💜🍃",
         lyric: "\"Warm coffee in a quiet midnight room...\"",
       },
       {
-        text: "Vibe lo-fi yang adem... Juke-chan temenin kamu fokus ya 🎧✨",
+        text: "Smooth lo-fi beats—I'll keep you company while you cruise through your work. 🎧✨",
         lyric: "\"Vinyl softly crackling in the background...\"",
       },
     ],
     comboSurges: [
       {
-        text: "Meskipun lagunya santai, antusias kalian hangat banget ya ☕💜",
+        text: "Even on a chill track, the room's energy feels so warm! ☕💜",
         lyric: "\"Gentle sparks floating through the calm air~\"",
       },
       {
-        text: "Vibing pol bareng-bareng! Rileks tapi tetap berenergi ✨☕",
+        text: "Cozy vibes all around—laid back, but still glowing! ✨☕",
         lyric: "\"Waves of harmony touching everyone...\"",
       },
     ],
     directTaps: [
       {
-        text: "Sambil seruput kopi dulu yuk, gak usah buru-buru ☕💜",
+        text: "Take a sip of coffee and unwind for a bit—no rush at all. ☕💜",
         lyric: "\"Take your time, let the melody flow...\"",
       },
       {
-        text: "Juke-chan selalu di sini nemenin kamu kok, santai aja ya~ 🍃🎧",
+        text: "I'm right here spinning chill beats whenever you need a break~ 🍃🎧",
         lyric: "\"Peaceful beats for your heart...\"",
       },
     ],
     idleLyrics: [
       {
-        text: "Dentingan nadanya bikin tenang banget di kepala ya... ☕",
+        text: "Those soft chords really clear the mind, don't they... ☕",
         lyric: "\"Soft piano keys drifting into the night...\"",
       },
     ],
@@ -145,41 +145,41 @@ export const MOOD_PROFILES: Record<MoodKey, MoodProfile> = {
     beatSpeed: "0.75s",
     greetings: [
       {
-        text: "Aww melodinya manis banget! Siapa nih yang lagi jatuh cinta? 💖🌸",
-        lyric: "\"Putar terus kaset kenangan indah ini~\"",
+        text: "Aww, this melody is so sweet! Someone in the room catching feelings? 💖🌸",
+        lyric: "\"Spinning golden cassette memories one more time~\"",
       },
       {
-        text: "City Pop & Sweet Vibes terdeteksi! Bikin ruangan kita makin hangat~ 🍓✨",
+        text: "City Pop & sweet grooves! It instantly makes the whole room feel warmer~ 🍓✨",
         lyric: "\"Neon lights, sweet smiles, unforgettable night~\"",
       },
       {
-        text: "Kyaa~ Liriknya romantis banget! Juke-chan jadi ikut senyum-senyum sendiri 💖🎧",
+        text: "Kyaa~ Those lyrics are adorable! I can't stop smiling over here 💖🎧",
         lyric: "\"You are my favorite track on repeat...\"",
       },
     ],
     comboSurges: [
       {
-        text: "Daisuki x1000!! Playlist hati Juke-chan penuh nama kalian! 💖🌸✨",
+        text: "Sending a thousand hearts your way! Everyone's glowing right now! 💖🌸✨",
         lyric: "\"Spreading love vibrations across the whole room!\"",
       },
       {
-        text: "Manis banget kalian semua! Mood-nya jadi pink berbunga-bunga! 🍓💖",
+        text: "You guys are the sweetest crowd—the whole booth is blushing! 🍓💖",
         lyric: "\"Sweet city love under the glitter ball!\"",
       },
     ],
     directTaps: [
       {
-        text: "Ih colek-colek! Mau request lagu buat orang spesial ya? 💖🌸",
+        text: "Ooh, a tap! Want to dedicate a song to someone special? 💖🌸",
         lyric: "\"Every heartbeat sings your name~\"",
       },
       {
-        text: "Juke-chan senang banget kalau kamu dengerin lagu di jukebox kita! 🍓✨",
+        text: "It makes my day whenever you hang out and listen with us! 🍓✨",
         lyric: "\"Our favorite melody forever!\"",
       },
     ],
     idleLyrics: [
       {
-        text: "Nuansa city pop klasik gini emang gak pernah gagal bikin seneng ya~ 🌸",
+        text: "Classic city pop never fails to lift the mood~ 🌸",
         lyric: "\"Dancing down the boulevard together...\"",
       },
     ],
@@ -187,7 +187,7 @@ export const MOOD_PROFILES: Record<MoodKey, MoodProfile> = {
   galau: {
     key: "galau",
     name: "Sad Indie Acoustic",
-    badge: "🌧️ GALAU",
+    badge: "🌧️ MELANCHOLY",
     primary: "#4ea8de",
     secondary: "#5390d9",
     bg1: "#1d3557",
@@ -195,41 +195,41 @@ export const MOOD_PROFILES: Record<MoodKey, MoodProfile> = {
     beatSpeed: "1.5s",
     greetings: [
       {
-        text: "Liriknya dalem banget... Sini nemenin Juke-chan, jangan sedih sendirian ya 🥺🌧️",
-        lyric: "\"Bahkan saat lagunya usai, kenangannya masih berputar...\"",
+        text: "Oof, those lyrics hit deep... hang out here with me, you don't have to feel blue alone. 🥺🌧️",
+        lyric: "\"Even after the song fades out, the memory keeps spinning...\"",
       },
       {
-        text: "Acoustic melancholy terdeteksi... Ada yang lagi mengenang masa lalu ya? 🥀💧",
-        lyric: "\"Petikan senar gitar dan rintik air mata...\"",
+        text: "Soft acoustic heartbreak hours... thinking back on old memories? 🥀💧",
+        lyric: "\"Gentle guitar strings and quiet rain...\"",
       },
       {
-        text: "Lagunya menyentuh hati banget... Tarik selimut atau senderan dulu yuk 🌧️💙",
+        text: "What a heartfelt song... grab a warm drink and lean back for a minute. 🌧️💙",
         lyric: "\"Echoes of words we never had the chance to say...\"",
       },
     ],
     comboSurges: [
       {
-        text: "Huaaa jangan nangis bareng-bareng! Nanti Juke-chan putarin lagu ceria deh! 😭🤧",
+        text: "Aww, don't make the whole room cry together! I'll queue up something cheerful next! 😭🤧",
         lyric: "\"Tears falling like rain on the turntable...\"",
       },
       {
-        text: "Meskipun galau, kita laluin bareng-bareng di jukebox ini ya 💙🌧️",
+        text: "Even on the sad tracks, we're getting through it together. 💙🌧️",
         lyric: "\"Healing together through the music...\"",
       },
     ],
     directTaps: [
       {
-        text: "Sini peluk Juke-chan dulu... Kalau sedih boleh diungkapin kok 🥺🌧️",
+        text: "Sending a virtual hug... it's okay to let a song say what you feel. 🥺🌧️",
         lyric: "\"You are not alone in this melody...\"",
       },
       {
-        text: "Juke-chan siap dengerin curhatan kamu kapan aja lewat lagu ini 💧💙",
+        text: "I'm always here to spin whatever matches your mood today. 💧💙",
         lyric: "\"Finding comfort in every chord...\"",
       },
     ],
     idleLyrics: [
       {
-        text: "Lirik lagunya ngena banget di dada ya... 🥀",
+        text: "Some lines just stay right in your chest, don't they... 🥀",
         lyric: "\"Someday we will smile looking back at this song...\"",
       },
     ],
@@ -288,8 +288,8 @@ const KEYWORDS_GALAU = [
 
 // Global reactive states shared across all Juke-chan instances
 const currentMoodKey = ref<MoodKey>("hype");
-const fullDialogueText = ref<string>("Halo! Selamat datang di Is This Our Jukebox! 🎧✨");
-const dialogueLyric = ref<string>("\"Let the music connect our souls~\"");
+const fullDialogueText = ref<string>("Hey there! Welcome to Is This Our Jukebox! 🎧✨");
+const dialogueLyric = ref<string>("\"Let the music bring the room together~\"");
 const isSpeaking = ref<boolean>(true);
 const eyesExpression = ref<"normal" | "happy">("normal");
 const mouthExpression = ref<"normal" | "sing">("normal");
@@ -758,7 +758,7 @@ export function useJukeChanMood() {
   function onMemberJoined(nickname?: string) {
     recordActivity(false);
     triggerGesture("waveWelcome");
-    const cleanName = nickname?.trim() || "Teman Baru";
+    const cleanName = nickname?.trim() || "New Friend";
     const line = pickDialogue("memberJoin", { name: cleanName });
     showSpeech(line.text, line.lyric, 4000);
   }
@@ -830,21 +830,21 @@ export function useJukeChanMood() {
     if (tab === "catalog") {
       triggerGesture("peaceStart", 2000);
       showSpeech(
-        "Buka database musik! Mau cari lagu anime, rock, atau city pop favoritmu? 🔍✨",
+        "Opening the music catalog! Looking for anime, rock, or city pop today? 🔍✨",
         "\"Endless songs waiting to be discovered!\"",
         3600
       );
     } else if (tab === "queue") {
       triggerGesture("thumbsUpVote", 2000);
       showSpeech(
-        "Ini dia playlist antrean kita! Vote lagu kesukaanmu biar naik ke atas ya 🚀🎧",
+        "Here's what's coming up next! Upvote your favorites to push them to the top 🚀🎧",
         "\"Our shared room soundtrack!\"",
         3600
       );
     } else if (tab === "lyrics") {
       triggerGesture("karaokeMic", 2600);
       showSpeech(
-        "Waktunya karaoke bareng! Yuk nyanyi yang lantang bareng Juke-chan 🎤🎶",
+        "Karaoke time! Sing your heart out along with me! 🎤🎶",
         "\"Sing out loud from your heart!\"",
         3600
       );
@@ -857,7 +857,7 @@ export function useJukeChanMood() {
     triggerGesture("peaceStart");
     const cleanTitle = title.length > 28 ? title.slice(0, 25) + "..." : title;
     showSpeech(
-      `Asyik! "${cleanTitle}" masuk antrean! Nanti kita dengerin bareng ya! ✨🎵`,
+      `Nice pick! "${cleanTitle}" is in the queue—can't wait to hear it! ✨🎵`,
       "\"New track queued into our jukebox!\"",
       4000
     );
@@ -867,9 +867,9 @@ export function useJukeChanMood() {
     recordActivity(false);
     reactionAudio.playJukeChanChime();
     triggerGesture("thumbsUpVote");
-    const target = title ? `"${title.length > 24 ? title.slice(0, 21) + "..." : title}"` : "Lagu ini";
+    const target = title ? `"${title.length > 24 ? title.slice(0, 21) + "..." : title}"` : "This track";
     showSpeech(
-      `Vote masuk! ${target} makin naik peringkatnya di antrean! 🚀⚡`,
+      `Vote counted! ${target} is climbing up the queue! 🚀⚡`,
       "\"Upvoted by the room!\"",
       3500
     );
@@ -882,13 +882,13 @@ export function useJukeChanMood() {
     if (enabled) {
       triggerGesture("karaokeMic");
       showSpeech(
-        "Mode Karaoke AKTIF! Vokal diturunkan, panggung milikmu sekarang! 🎤🌟",
+        "Karaoke mode is ON! Vocals dialed back—the mic is all yours! 🎤🌟",
         "\"You are the main vocalist today!\"",
         4000
       );
     } else {
       showSpeech(
-        "Mode Karaoke off, vokal asli kembali diputar di jukebox 🎧",
+        "Karaoke mode off—original studio vocals are back! 🎧",
         "\"Original studio vocals restored\"",
         3000
       );

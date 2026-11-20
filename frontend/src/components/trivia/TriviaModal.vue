@@ -72,15 +72,17 @@ const hasReportedAudioIssue = computed(() => {
 const categoryLabel = computed(() => {
   const cat = triviaState.value?.settings.categoryId;
   switch (cat) {
-    case "room-vibe": return "Antrean & Vibe Ruangan";
-    case "pop-indo": return "Pop Indo 2000-an";
-    case "indie-indo": return "Hits Indo Terkini";
-    case "rock-indo": return "Rock Indonesia";
-    case "western-hits": return "Western Hits";
+    case "room-vibe": return "Room Queue & Vibe";
+    case "pop-indo": return "2000s Indo Pop";
+    case "indie-indo": return "Modern Indo Hits & Indie";
+    case "rock-indo": return "Indonesian Rock";
+    case "western-hits":
+    case "western-classics": return "Western Classics";
+    case "hits-00s": return "2000s Global Throwbacks";
     case "anime-jp": return "Anime OST & J-Pop";
-    case "kpop": return "K-Pop Hits";
-    case "office-history": return "Riwayat Kantor";
-    default: return "Lagu Hits";
+    case "kpop": return "K-Pop Super Hits";
+    case "office-history": return "Room Favorites";
+    default: return "Top Hits";
   }
 });
 
@@ -102,58 +104,58 @@ let prebufferAudio: HTMLAudioElement | null = null;
 let currentLoadedRoundIndex: number | null = null;
 let unsubTimerStart: (() => void) | null = null;
 
-// Konfirmasi Sumber Suara: 'host' (Speaker Host) vs 'self' (Speaker Sendiri)
+// Audio source choice: 'host' (Room Speakers) vs 'self' (This Device)
 const speakerChoice = ref<"host" | "self" | null>(null);
 const showSpeakerPrompt = ref(false);
 
-// Notifikasi interaktif saat pengguna tap tombol pilihan sebelum audio ready
+// Interactive notice when user taps an option before audio is ready
 const showWaitingAudioNotice = ref(false);
 let waitingNoticeTimer: ReturnType<typeof setTimeout> | null = null;
 
-// Silent WAV mikro (44 byte) untuk membuka kunci AudioContext di Mobile Safari & Chrome Android secara aman
+// Micro silent WAV (44 bytes) to safely unlock AudioContext on Mobile Safari & Chrome Android
 const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
-// Auto-countdown untuk penutupan podium
+// Auto-countdown for podium close
 const podiumCountdown = ref(15);
 let podiumInterval: ReturnType<typeof setInterval> | null = null;
 
 // Navigator Juke-chan Reactive Dialogue Text
 const navigatorSpeech = computed(() => {
-  if (!triviaState.value) return "Sistem siap! Mari mulai kuis tebak lagu!";
+  if (!triviaState.value) return "All systems ready! Let's get Guess the Song started!";
 
   const status = triviaState.value.status;
   if (status === "lobby") {
     if (isReady.value) {
-      return "Statusmu SIAP! Menunggu Phantom Thieves lain mengunci posisi...";
+      return "You're locked in! Waiting for the rest of the room to ready up...";
     }
-    return "Target infiltrasi terdeteksi! Kawan-kawan pencuri, tekan READY sekarang!";
+    return "Match lobby is open! Hit READY when you're set to play!";
   }
 
   if (status === "question") {
     if (isListeningPhase.value) {
-      return `Ssst... Stealth Mode aktif! Pasang telingamu baik-baik (${listeningSecondsLeft.value}s)!`;
+      return `Shhh... Tune in and listen closely! Answer choices unlock in ${listeningSecondsLeft.value}s!`;
     }
     if (hasAnswered.value) {
-      return "Jawabanmu terkunci rapat! Berdoa semoga seranganmu tepat sasaran!";
+      return "Answer locked in! Fingers crossed for those speed bonus points!";
     }
-    return "TARGET TERBUKA! Tebak judul lagunya secepat mungkin untuk CRITICAL HIT!";
+    return "OPTIONS UNLOCKED! Pick the right track fast for maximum speed points!";
   }
 
   if (status === "recap") {
     if (isPlayerParticipating.value && myPlayer.value) {
       if (myPlayer.value.lastAnswerCorrect) {
-        return `SHOWSTOPPER!! Tebakanmu tepat sekali! Bonus kecepatan +${myPlayer.value.lastAnswerPoints} Poin! 🔥`;
+        return `NAILED IT!! Spot-on guess — +${myPlayer.value.lastAnswerPoints} pts speed bonus! 🔥`;
       }
-      return "Aduh tebakannya meleset! Tetap tenang, kita balas di ronde berikutnya! ⚔️";
+      return "Ooh, just missed that one! Shake it off — next round's yours!";
     }
-    return `Ronde ${currentRound.value?.roundIndex} selesai! Klasemen para penyusup telah diperbarui! 🎤`;
+    return `Round ${currentRound.value?.roundIndex} complete! The live standings just updated! 🎤`;
   }
 
   if (status === "podium") {
-    return "MISSION ACCOMPLISHED!! All-Out Attack sukses besar! Beri hormat pada sang juara!";
+    return "MATCH COMPLETE!! What a showdown — give it up for tonight's podium winners!";
   }
 
-  return "Sistem siaga!";
+  return "Ready on standby!";
 });
 
 // Inisialisasi audio element lokal
@@ -752,53 +754,50 @@ onBeforeUnmount(() => {
 <template>
   <div
     v-if="isOpen && triviaState && triviaState.status !== 'idle'"
-    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 md:p-8 bg-black/90 backdrop-blur-2xl select-none overflow-y-auto animate-in fade-in duration-200"
+    class="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6 md:p-8 bg-[#090b10]/90 backdrop-blur-2xl select-none overflow-y-auto animate-in fade-in duration-200"
   >
-    <!-- Background Comics Speedlines & Halftone Texture -->
-    <div class="fixed inset-0 pointer-events-none opacity-25 p5-halftone-dots"></div>
-    <div class="fixed inset-0 pointer-events-none opacity-15 p5-speedlines"></div>
-    <div class="fixed inset-0 pointer-events-none bg-radial from-[#e60012]/15 via-transparent to-black/80"></div>
+    <!-- Background Urban Grid & Subtle Radial Glow -->
+    <div class="fixed inset-0 pointer-events-none opacity-25 zz-grid-bg"></div>
+    <div class="fixed inset-0 pointer-events-none bg-radial from-[#d4ff00]/10 via-transparent to-[#090b10]/85"></div>
 
-    <!-- Main Persona 5 Battle Stage Container -->
+    <!-- Main Urban Broadcast Battle Stage Container (0° Un-skewed) -->
     <div
       ref="modalRef"
       role="dialog"
       aria-modal="true"
-      aria-label="Operation Phantom Guess Trivia"
-      class="relative z-10 w-full max-w-4xl lg:max-w-5xl my-auto flex flex-col bg-[#0b0b14] border-4 border-white shadow-[8px_8px_0px_#000000] sm:shadow-[14px_14px_0px_#000000] text-slate-100"
-      style="transform: skewX(-1deg);"
+      aria-label="Song Guess Arena"
+      class="relative z-10 w-full max-w-4xl lg:max-w-5xl min-h-[100dvh] sm:min-h-0 sm:my-auto flex flex-col rounded-none sm:rounded-2xl bg-[#11141d] border-y sm:border border-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.8)] text-slate-100 overflow-visible"
     >
-      <!-- Top Red Corner Heist Banner Ribbon (Unclipped) -->
+      <!-- Top Signal Tag (Unclipped) -->
       <div
-        class="absolute -top-4 -left-2 sm:-top-5 sm:-left-3 bg-[#e60012] border-2 border-white px-3 sm:px-4 py-1 font-black text-[10px] sm:text-xs text-white uppercase italic tracking-widest shadow-[3px_3px_0px_#000] z-30 pointer-events-none"
-        style="transform: skewX(-12deg) rotate(-2deg);"
+        class="hidden sm:flex items-center gap-1.5 absolute -top-3.5 left-5 bg-[#d4ff00] text-[#090b10] border border-[#090b10] px-3 py-1 rounded-md font-mono font-black text-[11px] uppercase tracking-widest shadow-[0_4px_14px_rgba(212,255,0,0.3)] z-30 pointer-events-none"
       >
-        ★ OPERATION // PHANTOM GUESS
+        <span class="w-1.5 h-1.5 rounded-full bg-[#ff3366] animate-pulse"></span>
+        <span>ARCADE // SONG GUESS ARENA</span>
       </div>
 
       <!-- Header Navigation & Status Bar -->
       <header
-        class="px-3.5 sm:px-6 pt-5 pb-3 border-b-3 border-white flex items-center justify-between gap-2.5 bg-[#0f0e1c] shrink-0 relative z-20"
+        class="px-3.5 sm:px-6 pt-4 sm:pt-6 pb-3.5 border-b border-white/10 flex items-center justify-between gap-2.5 bg-[#161a25] sm:rounded-t-2xl shrink-0 relative z-20"
       >
         <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div
-            class="w-9 h-9 sm:w-11 sm:h-11 bg-[#e60012] border-2 border-white flex items-center justify-center text-lg sm:text-xl shrink-0 shadow-[3px_3px_0px_#000]"
-            style="transform: rotate(-3deg);"
+            class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#d4ff00]/15 border border-[#d4ff00]/40 text-[#d4ff00] flex items-center justify-center text-lg sm:text-xl shrink-0"
           >
             🎵
           </div>
 
           <div class="flex flex-col min-w-0 leading-tight">
             <div class="flex items-center gap-2">
-              <span class="p5-cutout-black text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
+              <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-[#d4ff00] text-[9px] sm:text-[11px] font-mono font-black uppercase tracking-wider">
                 {{ categoryLabel }}
               </span>
-              <span v-if="triviaState.status === 'question'" class="text-[#00e5ff] text-[10px] sm:text-xs font-mono font-bold">
-                RONDE {{ currentRound?.roundIndex }} / {{ triviaState.settings.roundCount }}
+              <span v-if="triviaState.status === 'question'" class="text-[#00f0ff] text-[10px] sm:text-xs font-mono font-bold">
+                ROUND {{ currentRound?.roundIndex }} / {{ triviaState.settings.roundCount }}
               </span>
             </div>
-            <h1 class="text-sm sm:text-xl font-black italic uppercase text-white tracking-wider truncate mt-0.5">
-              {{ triviaState.status === 'lobby' ? 'MISSION LOBBY // TARGET ROSTER' : triviaState.status === 'question' ? 'BATTLE STAGE // GUESS TRACK' : triviaState.status === 'recap' ? 'RESULT // CONFIDENTIAL RECAP' : 'ALL-OUT ATTACK // PODIUM' }}
+            <h1 class="text-sm sm:text-xl font-black uppercase text-white tracking-wider truncate mt-0.5 font-display">
+              {{ triviaState.status === 'lobby' ? 'MATCH LOBBY // PLAYERS' : triviaState.status === 'question' ? 'LIVE STAGE // GUESS THE SONG' : triviaState.status === 'recap' ? 'ROUND RESULTS // RECAP' : 'FINAL PODIUM // WINNERS' }}
             </h1>
           </div>
         </div>
@@ -809,21 +808,20 @@ onBeforeUnmount(() => {
           <button
             v-if="isHost && triviaState.status === 'question'"
             type="button"
-            class="h-8 sm:h-9 px-2 sm:px-2.5 border-2 font-black text-[10px] sm:text-xs uppercase flex items-center gap-1 cursor-pointer transition-all shadow-[2px_2px_0px_#000] active:scale-95"
+            class="h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg border font-black text-[10px] sm:text-xs uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             :class="
               audioIssueReports.length > 0
-                ? 'bg-[#ffe600] border-white text-black animate-pulse'
-                : 'bg-black hover:bg-[#ffe600] text-[#ffe600] hover:text-black border-[#ffe600]'
+                ? 'bg-[#ffb800] border-[#ffb800] text-[#090b10] animate-pulse'
+                : 'bg-[#090b10] hover:bg-[#ffb800] text-[#ffb800] hover:text-[#090b10] border-[#ffb800]/50'
             "
-            style="transform: skewX(-8deg);"
-            title="Musik soal ini tidak keluar / rusak? Skip soal ini"
+            title="Audio not playing or broken? Skip this question"
             @click="handleSkipTriviaQuestionByHost"
           >
             <span>⏭️</span>
-            <span class="font-mono">Musik Gak Ada / Skip</span>
+            <span class="font-mono">Skip Audio</span>
             <span
               v-if="audioIssueReports.length > 0"
-              class="px-1 bg-[#e60012] text-white border border-white text-[9px] font-black"
+              class="px-1 rounded bg-[#ff3366] text-white text-[9px] font-black"
             >
               {{ audioIssueReports.length }}!
             </span>
@@ -834,152 +832,144 @@ onBeforeUnmount(() => {
             v-else-if="!isHost && triviaState.status === 'question'"
             type="button"
             :disabled="hasReportedAudioIssue"
-            class="h-8 sm:h-9 px-2 sm:px-2.5 border-2 font-black text-[10px] sm:text-xs uppercase flex items-center gap-1 cursor-pointer transition-all shadow-[2px_2px_0px_#000] active:scale-95"
+            class="h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg border font-black text-[10px] sm:text-xs uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             :class="
               hasReportedAudioIssue
-                ? 'bg-emerald-600/30 border-emerald-400 text-emerald-300 cursor-default'
-                : 'bg-black hover:bg-[#ffe600] text-[#ffe600] hover:text-black border-[#ffe600]'
+                ? 'bg-[#d4ff00]/15 border-[#d4ff00]/50 text-[#d4ff00] cursor-default'
+                : 'bg-[#090b10] hover:bg-[#ffb800] text-[#ffb800] hover:text-[#090b10] border-[#ffb800]/50'
             "
-            style="transform: skewX(-8deg);"
-            :title="hasReportedAudioIssue ? 'Alert sudah dikirim ke Host' : 'Kirim alert ke Host bahwa musik tidak terdengar'"
+            :title="hasReportedAudioIssue ? 'Alert already sent to Host' : 'Let the Host know the clip is not playing'"
             @click="handleReportTriviaAudioIssue"
           >
             <span>{{ hasReportedAudioIssue ? '✓' : '🔇' }}</span>
-            <span class="font-mono">{{ hasReportedAudioIssue ? 'DILAPORKAN' : 'MUSIK GAK ADA?' }}</span>
+            <span class="font-mono">{{ hasReportedAudioIssue ? 'REPORTED' : 'NO AUDIO?' }}</span>
           </button>
 
           <!-- SFX Sound Toggle -->
           <button
             type="button"
-            class="h-8 sm:h-9 px-2 sm:px-2.5 bg-black hover:bg-white text-white hover:text-black border-2 border-white font-black text-[10px] sm:text-xs uppercase flex items-center gap-1 cursor-pointer transition-all shadow-[2px_2px_0px_#000] active:scale-95"
-            style="transform: skewX(-8deg);"
-            :title="personaAudio.isSoundEnabled.value ? 'Matikan Suara SFX Persona 5' : 'Nyalakan Suara SFX Persona 5'"
+            class="h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg bg-[#090b10] hover:bg-white/10 text-slate-200 hover:text-white border border-white/15 font-black text-[10px] sm:text-xs uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+            :title="personaAudio.isSoundEnabled.value ? 'Mute Game SFX' : 'Unmute Game SFX'"
             @click="personaAudio.toggleSound()"
           >
             <span>{{ personaAudio.isSoundEnabled.value ? '🔊' : '🔇' }}</span>
             <span class="hidden sm:inline font-mono">{{ personaAudio.isSoundEnabled.value ? 'SFX ON' : 'SFX OFF' }}</span>
           </button>
 
-          <!-- Headphone / Speaker Toggle (Untuk Pemain Non-Host) -->
+          <!-- Headphone / Speaker Toggle (Non-Host Players) -->
           <button
             v-if="!isHost"
             type="button"
-            class="h-8 sm:h-9 px-2 sm:px-2.5 border-2 font-black text-[10px] sm:text-xs uppercase flex items-center gap-1 cursor-pointer transition-all shadow-[2px_2px_0px_#000] active:scale-95"
+            class="h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg border font-black text-[10px] sm:text-xs uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95"
             :class="
               isHeadsetEnabled
-                ? 'bg-[#00e5ff] border-white text-black'
-                : 'bg-black border-white text-white hover:bg-white hover:text-black'
+                ? 'bg-[#00f0ff] border-[#00f0ff] text-[#090b10]'
+                : 'bg-[#090b10] border-white/15 text-slate-200 hover:bg-white/10'
             "
-            style="transform: skewX(-8deg);"
-            :title="isHeadsetEnabled ? 'Suara berputar di HP (Klik untuk ganti ke Speaker Host)' : 'Mendengarkan via Speaker Host (Klik untuk ganti ke HP)'"
+            :title="isHeadsetEnabled ? 'Playing on your device (Click to switch to Room Speakers)' : 'Listening on Room Speakers (Click to switch to your device)'"
             @click="toggleSpeakerChoice"
           >
             <span>{{ isHeadsetEnabled ? '🎧' : '📢' }}</span>
-            <span class="hidden sm:inline font-mono">{{ isHeadsetEnabled ? 'HP AUDIO' : 'HOST SPEAKER' }}</span>
+            <span class="hidden sm:inline font-mono">{{ isHeadsetEnabled ? 'THIS DEVICE' : 'ROOM AUDIO' }}</span>
           </button>
 
           <!-- Close / Back Button -->
           <button
             type="button"
-            class="h-8 sm:h-9 px-2.5 sm:px-3.5 bg-[#e60012] hover:bg-white text-white hover:text-black border-2 border-white font-black text-xs uppercase flex items-center gap-1.5 transition-all cursor-pointer shadow-[2px_2px_0px_#000] active:scale-95"
-            style="transform: skewX(-8deg);"
-            :title="isHost ? 'Tutup Game (Esc)' : 'Tinggalkan Lobby (Esc)'"
-            :aria-label="isHost ? 'Tutup Game (Esc)' : 'Tinggalkan Lobby (Esc)'"
+            class="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-lg bg-[#ff3366]/15 hover:bg-[#ff3366] text-[#ff3366] hover:text-white border border-[#ff3366]/40 font-black text-xs uppercase flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+            :title="isHost ? 'Close Game (Esc)' : 'Leave Lobby (Esc)'"
+            :aria-label="isHost ? 'Close Game (Esc)' : 'Leave Lobby (Esc)'"
             @click="closeOrLeave"
           >
-            <span class="kbd-badge text-[9px] bg-black text-[#00e5ff] border-white/50">ESC</span>
-            <span>{{ isHost ? 'TUTUP' : 'KELUAR' }}</span>
+            <span class="kbd-badge text-[9px] bg-[#090b10] text-slate-300 border-white/20">ESC</span>
+            <span>{{ isHost ? 'CLOSE' : 'LEAVE' }}</span>
           </button>
         </div>
       </header>
 
       <!-- Subheader: Navigator Juke-chan Reactive Panel -->
       <div
-        class="bg-[#121124] border-b-2 border-white/20 px-3 sm:px-6 py-2 flex items-center gap-2.5 sm:gap-3 shrink-0 relative z-10"
+        class="bg-[#090b10]/70 border-b border-white/10 px-3 sm:px-6 py-2 flex items-center gap-2.5 sm:gap-3 shrink-0 relative z-10"
       >
         <div class="relative shrink-0">
-          <!-- Mini Mascot Portrait in P5 angular frame -->
+          <!-- Mini Mascot Portrait -->
           <div
-            class="w-8 h-8 sm:w-9 sm:h-9 bg-black border-2 border-[#00e5ff] flex items-center justify-center overflow-hidden shadow-[2px_2px_0px_#000]"
-            style="transform: skewX(-8deg);"
+            class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#161a25] border border-[#00f0ff]/60 flex items-center justify-center overflow-hidden"
           >
             <JukeChanMini size-classes="w-full h-full" />
           </div>
-          <!-- Oracle radar pulse dot -->
-          <span class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-[#e60012] border border-white rounded-full animate-ping"></span>
+          <!-- Live dot -->
+          <span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-[#d4ff00] border border-[#090b10] rounded-full animate-ping"></span>
         </div>
 
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-1.5">
-            <span class="p5-cutout-red text-[8px] sm:text-[9px] font-black uppercase tracking-widest font-mono">
-              ORACLE // NAVIGATOR
+            <span class="px-1.5 py-0.5 rounded bg-[#00f0ff]/15 border border-[#00f0ff]/40 text-[#00f0ff] text-[8px] sm:text-[9px] font-black uppercase tracking-widest font-mono">
+              HOST // JUKE-CHAN
             </span>
           </div>
-          <p class="text-[11px] sm:text-xs font-bold text-slate-200 truncate mt-0.5">
+          <p class="text-[11px] sm:text-xs font-semibold text-slate-200 truncate mt-0.5">
             {{ navigatorSpeech }}
           </p>
         </div>
       </div>
 
       <!-- Scrollable Main Stage Body -->
-      <main class="flex-1 p-3.5 sm:p-6 max-h-[78vh] overflow-y-auto relative flex flex-col justify-between">
+      <main class="flex-1 p-3.5 sm:p-6 max-h-[100dvh] sm:max-h-[78vh] overflow-y-auto relative flex flex-col justify-between">
 
         <!-- ================= STAGE 1: LOBBY SCREEN ================= -->
         <div v-if="triviaState.status === 'lobby'" class="flex flex-col gap-4 w-full my-auto">
-          <!-- Mission Overview Card -->
+          <!-- Match Overview Card -->
           <div
-            class="p-4 sm:p-5 bg-black/80 border-2 border-white shadow-[4px_4px_0px_#000] flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left"
-            style="transform: skewX(-1.5deg);"
+            class="p-4 sm:p-5 rounded-xl bg-[#090b10]/90 border border-white/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left"
           >
             <div class="flex flex-col">
-              <span class="text-[10px] font-mono text-[#00e5ff] tracking-widest uppercase font-bold">
-                [HEIST_TARGET_PARAMETERS]
+              <span class="text-[10px] font-mono text-[#00f0ff] tracking-widest uppercase font-bold">
+                MATCH SETTINGS
               </span>
-              <h2 class="text-base sm:text-xl font-black text-white uppercase italic">
+              <h2 class="text-base sm:text-xl font-black text-white uppercase font-display">
                 {{ categoryLabel }}
               </h2>
               <p class="text-xs text-slate-300 mt-0.5">
-                Target: <strong>{{ triviaState.settings.roundCount }} Lagu</strong> • Durasi Cuplikan: <strong>{{ triviaState.settings.roundDurationSec }}s</strong>
+                Rounds: <strong>{{ triviaState.settings.roundCount }} Songs</strong> • Clip Duration: <strong>{{ triviaState.settings.roundDurationSec }}s</strong>
               </p>
             </div>
 
             <!-- Ready Count Stamp -->
             <div
-              class="px-4 py-2 bg-[#e60012] border-2 border-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-[3px_3px_0px_#000]"
-              style="transform: skewX(-8deg);"
+              class="px-4 py-2 rounded-xl bg-[#d4ff00] text-[#090b10] font-black text-xs sm:text-sm uppercase tracking-wider font-mono shadow-[0_6px_20px_rgba(212,255,0,0.2)]"
             >
-              ★ {{ playersList.filter(p => p.isReady).length }} / {{ playersList.length }} SIAP
+              ★ {{ playersList.filter(p => p.isReady).length }} / {{ playersList.length }} READY
             </div>
           </div>
 
           <!-- Players Roster Badges Grid -->
           <div class="space-y-2">
             <div class="flex items-center justify-between text-xs font-black uppercase tracking-wider text-slate-300">
-              <span>PHANTOM THIEVES ROSTER ({{ playersList.length }} PENYUSUP):</span>
-              <span class="text-[10px] font-mono text-slate-400">Tekan [Space] untuk toggle siap</span>
+              <span>PLAYER ROSTER ({{ playersList.length }} JOINED)</span>
+              <span class="text-[10px] font-mono text-slate-400">Press [Space] to toggle ready</span>
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 sm:gap-2.5 max-h-52 overflow-y-auto pr-1">
               <div
                 v-for="p in playersList"
                 :key="p.clientId"
-                class="p-2 sm:p-2.5 border-2 flex items-center justify-between gap-2 shadow-[2px_2px_0px_#000] transition-all"
+                class="p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all"
                 :class="
                   p.isReady
-                    ? 'bg-[#00e5ff]/20 border-[#00e5ff] text-white'
-                    : 'bg-black/60 border-white/30 text-slate-400'
+                    ? 'bg-[#00f0ff]/12 border-[#00f0ff]/60 text-white'
+                    : 'bg-[#161a25] border-white/10 text-slate-400'
                 "
-                style="transform: skewX(-6deg);"
               >
                 <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-xs">{{ (p.role === 'host' || p.clientId === triviaState?.hostClientId) ? '👑' : '🎭' }}</span>
-                  <span class="text-xs font-black truncate" :class="p.clientId === myClientId ? 'text-[#ffe600]' : 'text-white'">
+                  <span class="text-xs">{{ (p.role === 'host' || p.clientId === triviaState?.hostClientId) ? '👑' : '🎧' }}</span>
+                  <span class="text-xs font-black truncate" :class="p.clientId === myClientId ? 'text-[#d4ff00]' : 'text-white'">
                     {{ p.nickname }}
                   </span>
                 </div>
                 <span
-                  class="text-[9px] font-black uppercase font-mono px-1 py-0.2 border shrink-0"
-                  :class="p.isReady ? 'bg-[#00e5ff] text-black border-white' : 'bg-[#e60012] text-white border-white animate-pulse'"
+                  class="text-[9px] font-black uppercase font-mono px-1.5 py-0.5 rounded shrink-0"
+                  :class="p.isReady ? 'bg-[#00f0ff] text-[#090b10]' : 'bg-[#ff3366]/20 text-[#ff3366] border border-[#ff3366]/40 animate-pulse'"
                 >
                   {{ p.isReady ? 'READY' : 'WAIT' }}
                 </span>
@@ -989,52 +979,49 @@ onBeforeUnmount(() => {
 
           <!-- Lobby Action Panel -->
           <div class="pt-2 flex flex-col sm:flex-row gap-2.5 items-center justify-between">
-            <!-- Ready Toggle Ribbon for Players -->
+            <!-- Ready Toggle Button for Players -->
             <button
               v-if="isPlayerParticipating"
               type="button"
-              class="w-full sm:flex-1 py-3 sm:py-3.5 border-3 font-black text-sm sm:text-base uppercase italic tracking-wider transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer shadow-[4px_4px_0px_#000] active:scale-95"
+              class="w-full sm:flex-1 py-3 sm:py-3.5 rounded-xl border font-black text-sm sm:text-base uppercase tracking-wider transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
               :class="
                 isReady
-                  ? 'bg-[#00e5ff] border-white text-black'
-                  : 'bg-[#e60012] border-white text-white hover:bg-white hover:text-black animate-p5-glow'
+                  ? 'bg-[#00f0ff] border-[#00f0ff] text-[#090b10] shadow-[0_8px_24px_rgba(0,240,255,0.2)]'
+                  : 'bg-[#d4ff00] border-[#d4ff00] text-[#090b10] hover:bg-white shadow-[0_8px_24px_rgba(212,255,0,0.25)]'
               "
-              style="transform: skewX(-10deg);"
               @click="toggleReady"
             >
-              <span>{{ isReady ? '✅ STATUS: SIAP BERTARUNG (BATALKAN?)' : '⚔️ SIAP MENEBAK (READY) // ENGAGE' }}</span>
+              <span>{{ isReady ? '✅ STATUS: READY TO PLAY (CANCEL?)' : '⚡ LOCK IN (READY)' }}</span>
             </button>
 
             <!-- Host MC Badge if not playing -->
             <div
               v-else
-              class="w-full sm:flex-1 py-3 px-4 bg-black border-2 border-white flex items-center justify-between text-xs sm:text-sm"
-              style="transform: skewX(-6deg);"
+              class="w-full sm:flex-1 py-3 px-4 rounded-xl bg-[#090b10] border border-white/15 flex items-center justify-between text-xs sm:text-sm"
             >
-              <span class="text-[#ffe600] font-black uppercase">🎤 MODE MC / LAYAR RUANGAN</span>
-              <span class="text-slate-400 font-mono text-[11px]">(Siap memulai ronde kapan saja)</span>
+              <span class="text-[#ffb800] font-black uppercase">🎤 MC / ROOM SCREEN MODE</span>
+              <span class="text-slate-400 font-mono text-[11px]">(Ready to start rounds anytime)</span>
             </div>
 
             <!-- Host Exclusive Start Game Button -->
             <button
               v-if="isHost"
               type="button"
-              class="w-full sm:w-auto px-6 py-3 sm:py-3.5 bg-[#ffe600] hover:bg-white text-black border-3 border-white font-black text-xs sm:text-sm uppercase italic tracking-wider cursor-pointer shadow-[4px_4px_0px_#000] active:scale-95 transition-all shrink-0"
-              style="transform: skewX(-10deg);"
+              class="w-full sm:w-auto px-6 py-3 sm:py-3.5 rounded-xl bg-[#ffb800] hover:bg-white text-[#090b10] font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer shadow-[0_8px_24px_rgba(255,184,0,0.25)] active:scale-95 transition-all shrink-0"
               @click="forceStart"
             >
-              MULAI SEKARANG ⚔️
+              START NOW ⚡
             </button>
           </div>
 
-          <!-- Host Toggle Mode (Ikut Main vs Layar MC) -->
+          <!-- Host Toggle Mode (Play vs MC Screen) -->
           <div v-if="isHost" class="flex items-center justify-center pt-1">
             <button
               type="button"
-              class="text-[11px] font-mono text-[#00e5ff] hover:underline cursor-pointer"
+              class="text-[11px] font-mono text-[#00f0ff] hover:text-[#d4ff00] cursor-pointer transition-colors"
               @click="toggleHostPlaying"
             >
-              {{ isHostPlaying ? '🔄 Ubah ke Mode MC (Hanya tampil di TV, tanpa menjawab)' : '🔄 Ubah ke Mode Ikut Bermain (Host ikut menebak)' }}
+              {{ isHostPlaying ? '🔄 Switch to MC Mode (TV display only, no guessing)' : '🔄 Switch to Player Mode (Host plays along)' }}
             </button>
           </div>
         </div>
@@ -1044,40 +1031,38 @@ onBeforeUnmount(() => {
           <!-- Host Alert Banner when Players report missing audio -->
           <div
             v-if="isHost && audioIssueReports.length > 0"
-            class="p-2.5 bg-[#ffe600] border-2 border-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-[3px_3px_0px_#000]"
-            style="transform: skewX(-4deg);"
+            class="p-2.5 rounded-xl bg-[#ffb800] text-[#090b10] flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-lg"
           >
-            <div class="flex items-center gap-2 text-xs font-black text-black">
+            <div class="flex items-center gap-2 text-xs font-black">
               <span>🔇</span>
               <span>
-                Alert Pemain ({{ audioIssueReports.map((r) => r.nickname).join(", ") }}): Musik tidak terdengar!
+                Player Alert ({{ audioIssueReports.map((r) => r.nickname).join(", ") }}): Audio isn't playing!
               </span>
             </div>
             <button
               type="button"
-              class="px-3 py-1 bg-[#e60012] text-white font-black text-xs uppercase border border-white cursor-pointer shadow-[2px_2px_0px_#000] active:scale-95 shrink-0"
+              class="px-3 py-1 rounded-lg bg-[#090b10] text-white font-black text-xs uppercase cursor-pointer active:scale-95 shrink-0"
               @click="handleSkipTriviaQuestionByHost"
             >
-              ⏭️ SKIP SOAL INI
+              ⏭️ SKIP QUESTION
             </button>
           </div>
 
           <!-- Autoplay Blocked Banner if applicable -->
           <div
             v-if="isAutoplayBlocked"
-            class="p-2.5 bg-[#e60012] border-2 border-white flex items-center justify-between gap-2 shadow-[3px_3px_0px_#000] animate-bounce"
-            style="transform: skewX(-4deg);"
+            class="p-2.5 rounded-xl bg-[#ff3366] text-white flex items-center justify-between gap-2 shadow-lg animate-bounce"
           >
-            <div class="flex items-center gap-2 text-xs font-black text-white">
+            <div class="flex items-center gap-2 text-xs font-black">
               <span>🔊</span>
-              <span>Audio tertahan browser! Ketuk untuk membunyikan suara cuplikan:</span>
+              <span>Browser blocked autoplay! Tap to unmute the track clip:</span>
             </div>
             <button
               type="button"
-              class="px-3 py-1 bg-white text-black font-black text-xs uppercase border border-black cursor-pointer shadow-[2px_2px_0px_#000] active:scale-95"
+              class="px-3 py-1 rounded-lg bg-white text-[#090b10] font-black text-xs uppercase cursor-pointer active:scale-95"
               @click="unblockAudio"
             >
-              BUNYIKAN 🎵
+              UNMUTE 🎵
             </button>
           </div>
 
@@ -1085,13 +1070,13 @@ onBeforeUnmount(() => {
           <div class="space-y-1.5">
             <div class="flex items-center justify-between text-xs font-black uppercase tracking-wider">
               <div class="flex items-center gap-2">
-                <span class="p5-cutout-red text-[11px] font-black">
+                <span class="px-2 py-0.5 rounded bg-[#ff3366] text-white text-[11px] font-black font-mono">
                   ROUND {{ currentRound.roundIndex }} / {{ triviaState.settings.roundCount }}
                 </span>
-                <span v-if="isListeningPhase" class="text-[#ffe600] font-mono animate-pulse">
-                  🔒 STEALTH INFILTRATION ({{ listeningSecondsLeft }}s)
+                <span v-if="isListeningPhase" class="text-[#ffb800] font-mono animate-pulse">
+                  🔒 LISTEN TO INTRO ({{ listeningSecondsLeft }}s)
                 </span>
-                <span v-else class="text-[#00e5ff] font-mono">
+                <span v-else class="text-[#00f0ff] font-mono">
                   ⚡ GUESS THE TRACK NOW!
                 </span>
               </div>
@@ -1101,53 +1086,48 @@ onBeforeUnmount(() => {
                 <span class="text-xs text-slate-400">TIME:</span>
                 <span
                   class="text-lg sm:text-2xl"
-                  :class="remainingSeconds <= 5 ? 'text-[#e60012] animate-ping' : 'text-white'"
+                  :class="remainingSeconds <= 5 ? 'text-[#ff3366] animate-ping' : 'text-[#d4ff00]'"
                 >
                   00:{{ remainingSeconds < 10 ? '0' + remainingSeconds : remainingSeconds }}
                 </span>
               </div>
             </div>
 
-            <!-- Persona 5 Slanted Energy Timer Gauge -->
-            <div
-              class="w-full h-4 sm:h-5 bg-black border-2 border-white p-0.5 overflow-hidden shadow-[3px_3px_0px_#000]"
-              style="transform: skewX(-14deg);"
-            >
+            <!-- Energy Timer Gauge -->
+            <div class="w-full h-3.5 sm:h-4 rounded-full bg-[#090b10] border border-white/15 p-0.5 overflow-hidden">
               <div
-                class="h-full transition-all duration-100 p5-hazard-stripes"
+                class="h-full rounded-full transition-all duration-100"
                 :style="{
                   width: `${timerProgressPercent}%`,
-                  backgroundColor: remainingSeconds <= 5 ? '#e60012' : '#00e5ff'
+                  backgroundColor: remainingSeconds <= 5 ? '#ff3366' : '#d4ff00'
                 }"
               ></div>
             </div>
           </div>
 
-          <!-- Middle Phase Presentation: Stealth Mode vs Guess Open -->
+          <!-- Middle Phase Presentation: Listening Mode vs Guess Open -->
           <div class="relative py-2 sm:py-3 text-center">
-            <!-- Stealth Mode Shutter (3s Listening Phase) -->
+            <!-- Listening Phase (3s) -->
             <div
               v-if="isListeningPhase"
-              class="p-4 sm:p-5 bg-black/90 border-3 border-white shadow-[6px_6px_0px_#000] flex flex-col items-center justify-center gap-2"
-              style="transform: skewX(-3deg);"
+              class="p-4 sm:p-5 rounded-xl bg-[#090b10]/90 border border-[#ffb800]/40 flex flex-col items-center justify-center gap-2"
             >
               <div class="text-3xl animate-bounce">🎧</div>
-              <h3 class="text-base sm:text-lg font-black uppercase italic tracking-wider text-[#ffe600]">
-                STEALTH INFILTRATION // DENGARKAN BAIK-BAIK
+              <h3 class="text-base sm:text-lg font-black uppercase tracking-wider text-[#ffb800] font-display">
+                LISTEN PHASE // TUNE IN CLOSELY
               </h3>
               <p class="text-xs text-slate-300 max-w-lg mx-auto">
-                Cuplikan instrumen lagu sedang berputar! Pilihan tebakan akan terbuka serempak dalam <strong>{{ listeningSecondsLeft }} detik</strong>!
+                The audio clip is playing! Answer choices unlock for everyone in <strong>{{ listeningSecondsLeft }}s</strong>!
               </p>
             </div>
 
             <!-- Guess Phase Prompt -->
             <div
               v-else
-              class="p-2 sm:p-3 bg-[#e60012] border-2 border-white shadow-[4px_4px_0px_#000] inline-block mx-auto"
-              style="transform: skewX(-8deg);"
+              class="px-4 py-2 rounded-xl bg-[#d4ff00]/15 border border-[#d4ff00]/40 inline-block mx-auto"
             >
-              <span class="text-xs sm:text-sm font-black uppercase italic tracking-wider text-white">
-                ★ ALL-OUT GUESS // PILIH JAWABAN YANG TEPAT! ★
+              <span class="text-xs sm:text-sm font-black uppercase tracking-wider text-[#d4ff00] font-mono">
+                ★ ANSWERS OPEN // PICK THE RIGHT TRACK! ★
               </span>
             </div>
           </div>
@@ -1155,70 +1135,65 @@ onBeforeUnmount(() => {
           <!-- Waiting notice pill -->
           <div
             v-if="showWaitingAudioNotice"
-            class="py-1 px-4 bg-[#ffe600] border-2 border-black text-black font-black text-xs uppercase shadow-[3px_3px_0px_#000] mx-auto animate-bounce"
-            style="transform: skewX(-8deg);"
+            class="py-1.5 px-4 rounded-lg bg-[#ffb800] text-[#090b10] font-black text-xs uppercase mx-auto animate-bounce"
           >
-            ⚠️ {{ isListeningPhase ? 'Dengarkan dulu lagunya baik-baik!' : 'Tunggu sebentar, audio sedang disiapkan...' }}
+            ⚠️ {{ isListeningPhase ? 'Listen to the intro first!' : 'Hang on, audio clip is loading...' }}
           </div>
 
-          <!-- 4 Multiple Choice Battle Ribbons -->
-          <!-- A. Peserta yang ikut menebak -->
+          <!-- 4 Multiple Choice Option Cards -->
+          <!-- A. Participating Players -->
           <div
             v-if="isPlayerParticipating"
-            class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pb-2 max-h-[48vh] sm:max-h-none overflow-y-auto pr-1"
+            class="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2 max-h-[48vh] sm:max-h-none overflow-y-auto pr-1"
           >
             <button
               v-for="(opt, idx) in currentRound.options"
               :key="opt.id"
               type="button"
               :disabled="hasAnswered || isListeningPhase"
-              class="group relative min-h-[58px] sm:min-h-[66px] border-2 text-left transition-all duration-150 flex items-center justify-between gap-3 select-none cursor-pointer overflow-hidden p-3 sm:p-3.5 shadow-[4px_4px_0px_#000000] active:scale-[0.98]"
+              class="group relative min-h-[60px] sm:min-h-[66px] rounded-xl border text-left transition-all duration-150 flex items-center justify-between gap-2.5 sm:gap-3 select-none cursor-pointer overflow-hidden p-3 sm:p-3.5 active:scale-[0.98]"
               :class="[
                 selectedOptionId === opt.id
-                  ? 'bg-[#00e5ff] border-white text-black font-black translate-x-1.5'
+                  ? 'bg-[#00f0ff] border-[#00f0ff] text-[#090b10] font-black shadow-[0_8px_24px_rgba(0,240,255,0.25)]'
                   : hasAnswered
-                    ? 'opacity-40 bg-black/60 border-white/20 text-slate-400 cursor-not-allowed'
+                    ? 'opacity-40 bg-[#090b10]/70 border-white/10 text-slate-400 cursor-not-allowed'
                     : isListeningPhase
-                      ? 'opacity-65 bg-black/70 border-white/30 text-slate-300 cursor-not-allowed'
-                      : 'bg-black/90 hover:bg-[#1f1d36] border-white text-white hover:translate-x-1'
+                      ? 'opacity-65 bg-[#090b10]/80 border-white/15 text-slate-300 cursor-not-allowed'
+                      : 'bg-[#161a25] hover:bg-[#1e2436] border-white/15 hover:border-[#d4ff00]/60 text-white'
               ]"
-              style="transform: skewX(-12deg) rotate(-1.5deg);"
               @click="selectAnswer(opt.id)"
             >
-              <!-- Left Accent Notch -->
+              <!-- Left Accent Bar -->
               <div
-                class="absolute left-0 top-0 bottom-0 w-2.5 transition-colors"
-                :class="selectedOptionId === opt.id ? 'bg-black' : 'bg-[#e60012] group-hover:bg-[#00e5ff]'"
+                class="absolute left-0 top-0 bottom-0 w-1.5 transition-colors"
+                :class="selectedOptionId === opt.id ? 'bg-[#090b10]' : 'bg-[#d4ff00] group-hover:bg-[#00f0ff]'"
               ></div>
 
-              <!-- Content (Counter-skewed for perfect readability) -->
-              <div
-                class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 pl-2.5"
-                style="transform: skewX(12deg) rotate(1.5deg);"
-              >
-                <!-- Stenciled A, B, C, D Badge -->
+              <!-- Content -->
+              <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 pl-2">
+                <!-- A, B, C, D Badge -->
                 <div
-                  class="w-7 h-7 sm:w-8 sm:h-8 border-2 flex items-center justify-center font-mono font-black text-xs sm:text-sm shrink-0 shadow-[2px_2px_0px_#000]"
-                  :class="selectedOptionId === opt.id ? 'bg-black text-[#00e5ff] border-white' : 'bg-[#e60012] text-white border-white'"
+                  class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border flex items-center justify-center font-mono font-black text-xs sm:text-sm shrink-0"
+                  :class="selectedOptionId === opt.id ? 'bg-[#090b10] text-[#00f0ff] border-[#090b10]' : 'bg-[#090b10] text-[#d4ff00] border-white/20'"
                 >
                   {{ ['A', 'B', 'C', 'D'][idx] }}
                 </div>
 
                 <!-- Option Text -->
                 <div v-if="isListeningPhase" class="flex flex-col min-w-0 flex-1 gap-1.5 animate-pulse">
-                  <div class="h-3.5 bg-white/30 rounded w-3/4"></div>
-                  <div class="h-2.5 bg-white/20 rounded w-1/2"></div>
+                  <div class="h-3.5 bg-white/20 rounded w-3/4"></div>
+                  <div class="h-2.5 bg-white/10 rounded w-1/2"></div>
                 </div>
                 <div v-else class="flex flex-col min-w-0 leading-tight">
                   <span
                     class="font-black text-xs sm:text-sm truncate uppercase tracking-wide"
-                    :class="selectedOptionId === opt.id ? 'text-black' : 'text-white'"
+                    :class="selectedOptionId === opt.id ? 'text-[#090b10]' : 'text-white'"
                   >
                     {{ opt.title }}
                   </span>
                   <span
                     class="text-[10px] sm:text-[11px] truncate mt-0.5 font-semibold"
-                    :class="selectedOptionId === opt.id ? 'text-black/80 font-bold' : 'text-[#00e5ff]'"
+                    :class="selectedOptionId === opt.id ? 'text-[#090b10]/80 font-bold' : 'text-[#00f0ff]'"
                   >
                     {{ opt.artist }}
                   </span>
@@ -1226,29 +1201,25 @@ onBeforeUnmount(() => {
               </div>
 
               <!-- Right Lock / Status Badge -->
-              <div
-                class="shrink-0 pr-1"
-                style="transform: skewX(12deg) rotate(1.5deg);"
-              >
-                <span v-if="selectedOptionId === opt.id" class="p5-cutout-black text-[9px] font-black uppercase font-mono">
-                  ★ LOCKED!
+              <div class="shrink-0 pr-1">
+                <span v-if="selectedOptionId === opt.id" class="px-1.5 py-0.5 rounded bg-[#090b10] text-[#00f0ff] text-[9px] font-black uppercase font-mono">
+                  ★ LOCKED
                 </span>
-                <span v-else-if="isListeningPhase" class="text-xs text-[#ffe600]">🔒</span>
+                <span v-else-if="isListeningPhase" class="text-xs text-[#ffb800]">🔒</span>
                 <span v-else class="text-[10px] font-mono text-slate-400 hidden sm:inline">[{{ idx + 1 }}]</span>
               </div>
             </button>
           </div>
 
-          <!-- B. Host MC Presentation View (Layar TV/Proyektor Besar) -->
-          <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pb-2">
+          <!-- B. Host MC Presentation View (Big TV / Projector Screen) -->
+          <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2">
             <div
               v-for="(opt, idx) in currentRound.options"
               :key="opt.id"
-              class="min-h-[64px] sm:min-h-[72px] p-3 sm:p-4 bg-black/90 border-2 border-white flex items-center justify-between gap-3 shadow-[5px_5px_0px_#000]"
-              style="transform: skewX(-10deg);"
+              class="min-h-[64px] sm:min-h-[72px] p-3.5 sm:p-4 rounded-xl bg-[#161a25] border border-white/15 flex items-center justify-between gap-3"
             >
-              <div class="flex items-center gap-3 min-w-0 flex-1" style="transform: skewX(10deg);">
-                <div class="w-8 h-8 sm:w-9 sm:h-9 bg-[#e60012] border-2 border-white flex items-center justify-center font-mono font-black text-sm text-white shrink-0">
+              <div class="flex items-center gap-3 min-w-0 flex-1">
+                <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#d4ff00] text-[#090b10] flex items-center justify-center font-mono font-black text-sm shrink-0">
                   {{ ['A', 'B', 'C', 'D'][idx] }}
                 </div>
                 <div v-if="isListeningPhase" class="flex flex-col min-w-0 flex-1 gap-1.5 animate-pulse">
@@ -1259,51 +1230,49 @@ onBeforeUnmount(() => {
                   <span class="font-black text-sm sm:text-base text-white uppercase truncate">
                     {{ opt.title }}
                   </span>
-                  <span class="text-xs text-[#00e5ff] font-semibold truncate">
+                  <span class="text-xs text-[#00f0ff] font-semibold truncate">
                     {{ opt.artist }}
                   </span>
                 </div>
               </div>
 
-              <span class="text-xs font-mono font-black text-slate-400 uppercase" style="transform: skewX(10deg);">
-                PIL {{ ['A', 'B', 'C', 'D'][idx] }}
+              <span class="text-xs font-mono font-black text-slate-400 uppercase">
+                OPT {{ ['A', 'B', 'C', 'D'][idx] }}
               </span>
             </div>
           </div>
 
           <!-- Footer Status Bar -->
-          <div class="flex items-center justify-between text-xs pt-1 border-t border-white/20">
-            <span v-if="isPlayerParticipating && hasAnswered" class="p5-cutout-red text-[10px] font-black uppercase">
-              🔒 JAWABANMU TERKUNCI! MENUNGGU PEMAIN LAIN...
+          <div class="flex items-center justify-between text-xs pt-2 border-t border-white/10">
+            <span v-if="isPlayerParticipating && hasAnswered" class="px-2 py-0.5 rounded bg-[#00f0ff]/15 text-[#00f0ff] text-[10px] font-mono font-black uppercase">
+              🔒 ANSWER LOCKED! WAITING FOR OTHERS...
             </span>
-            <span v-else-if="!isPlayerParticipating" class="p5-cutout-black text-[10px] font-black uppercase text-[#ffe600]">
-              🎤 LAYAR MC: {{ answeredCount }} / {{ playersList.length }} PEMAIN TELAH MENJAWAB
+            <span v-else-if="!isPlayerParticipating" class="px-2 py-0.5 rounded bg-[#ffb800]/15 text-[#ffb800] text-[10px] font-mono font-black uppercase">
+              🎤 MC SCREEN: {{ answeredCount }} / {{ playersList.length }} PLAYERS ANSWERED
             </span>
             <span v-else class="text-[10px] font-mono text-slate-400">
-              Pilih opsi A / B / C / D atau tekan tombol angka [1-4]
+              Tap A / B / C / D or press number keys [1-4]
             </span>
 
             <span class="text-[10px] font-mono text-slate-400">
-              SPEAKER: {{ isHost ? 'SPEAKER RUANGAN 🔊' : (isHeadsetEnabled ? 'HP / EARPHONE 🎧' : 'SPEAKER HOST 📢') }}
+              AUDIO: {{ isHost ? 'ROOM SPEAKERS 🔊' : (isHeadsetEnabled ? 'THIS DEVICE 🎧' : 'HOST SPEAKERS 📢') }}
             </span>
           </div>
         </div>
 
         <!-- ================= STAGE 3: RECAP SCREEN ================= -->
         <div v-else-if="triviaState.status === 'recap' && roundResult" class="flex flex-col justify-between gap-3.5 h-full w-full my-auto">
-          <!-- Persona 5 Cut-In Banner: Correct Answer Revealed -->
+          <!-- Correct Answer Revealed -->
           <div
-            class="p-4 sm:p-5 bg-[#e60012] border-3 border-white shadow-[6px_6px_0px_#000] text-center space-y-1 relative overflow-hidden"
-            style="transform: skewX(-3deg);"
+            class="p-4 sm:p-5 rounded-xl bg-[#161a25] border border-[#d4ff00]/60 text-center space-y-1 relative overflow-hidden shadow-[0_0_24px_rgba(212,255,0,0.12)]"
           >
-            <div class="absolute inset-0 opacity-20 p5-speedlines pointer-events-none"></div>
-            <span class="p5-cutout-black text-[9px] sm:text-[10px] font-black uppercase tracking-widest font-mono">
-              ★ TARGET IDENTIFIED // JAWABAN BENAR ★
+            <span class="inline-block px-2 py-0.5 rounded bg-[#d4ff00] text-[#090b10] text-[9px] sm:text-[10px] font-black uppercase tracking-widest font-mono">
+              ★ TRACK IDENTIFIED // CORRECT ANSWER ★
             </span>
-            <h3 class="text-lg sm:text-2xl font-black text-white uppercase italic tracking-tight drop-shadow-md">
+            <h3 class="text-lg sm:text-2xl font-black text-white uppercase tracking-tight font-display">
               {{ roundResult.correctTitle }}
             </h3>
-            <p class="text-xs sm:text-sm text-[#ffe600] font-black uppercase font-mono">
+            <p class="text-xs sm:text-sm text-[#00f0ff] font-black uppercase font-mono">
               {{ roundResult.correctArtist }}
             </p>
           </div>
@@ -1311,68 +1280,65 @@ onBeforeUnmount(() => {
           <!-- My Result Card (for participating player) -->
           <div
             v-if="myPlayer"
-            class="p-3.5 sm:p-4 border-3 flex items-center justify-between shadow-[5px_5px_0px_#000]"
+            class="p-3.5 sm:p-4 rounded-xl border flex items-center justify-between"
             :class="
               myPlayer.lastAnswerCorrect
-                ? 'bg-black border-[#00e5ff] text-white'
-                : 'bg-black border-[#e60012] text-white'
+                ? 'bg-[#090b10] border-[#00f0ff]/60 text-white'
+                : 'bg-[#090b10] border-[#ff3366]/60 text-white'
             "
-            style="transform: skewX(-2deg);"
           >
             <div class="flex items-center gap-3">
               <div
-                class="w-10 h-10 border-2 flex items-center justify-center text-xl font-black"
-                :class="myPlayer.lastAnswerCorrect ? 'bg-[#00e5ff] text-black border-white' : 'bg-[#e60012] text-white border-white'"
+                class="w-10 h-10 rounded-lg flex items-center justify-center text-xl font-black"
+                :class="myPlayer.lastAnswerCorrect ? 'bg-[#00f0ff] text-[#090b10]' : 'bg-[#ff3366] text-white'"
               >
-                {{ myPlayer.lastAnswerCorrect ? '⚔️' : '❌' }}
+                {{ myPlayer.lastAnswerCorrect ? '⚡' : '✕' }}
               </div>
               <div class="leading-tight">
-                <h4 class="font-black text-sm sm:text-base uppercase italic" :class="myPlayer.lastAnswerCorrect ? 'text-[#00e5ff]' : 'text-[#e60012]'">
-                  {{ myPlayer.lastAnswerCorrect ? 'CRITICAL HIT! TEBAKANMU TEPAT!' : 'MISS! TEBAKANMU KURANG TEPAT!' }}
+                <h4 class="font-black text-sm sm:text-base uppercase font-display" :class="myPlayer.lastAnswerCorrect ? 'text-[#00f0ff]' : 'text-[#ff3366]'">
+                  {{ myPlayer.lastAnswerCorrect ? 'SPOT ON! RIGHT ANSWER!' : 'MISS! NOT QUITE THIS ONE!' }}
                 </h4>
                 <p class="text-[11px] text-slate-300 font-mono mt-0.5">
-                  {{ myPlayer.lastAnswerCorrect ? `BONUS KECEPATAN: +${myPlayer.lastAnswerPoints} PTS!` : 'Tetap semangat, balas di ronde berikutnya!' }}
+                  {{ myPlayer.lastAnswerCorrect ? `SPEED BONUS: +${myPlayer.lastAnswerPoints} PTS!` : 'Stay sharp — get ready for the next round!' }}
                 </p>
               </div>
             </div>
 
             <div class="text-right">
-              <span class="text-xl sm:text-2xl font-black font-mono text-[#ffe600]">
+              <span class="text-xl sm:text-2xl font-black font-mono text-[#d4ff00]">
                 {{ myPlayer.score }}
               </span>
-              <span class="block text-[9px] uppercase font-bold text-slate-400 font-mono">TOTAL SKOR</span>
+              <span class="block text-[9px] uppercase font-bold text-slate-400 font-mono">TOTAL SCORE</span>
             </div>
           </div>
 
-          <!-- Round Rankings Table (P5 Confidant / Battle Results Style) -->
+          <!-- Round Rankings Table -->
           <div
-            class="flex-1 bg-black/80 border-2 border-white p-3 sm:p-4 flex flex-col min-h-0 shadow-[4px_4px_0px_#000]"
-            style="transform: skewX(-1.5deg);"
+            class="flex-1 rounded-xl bg-[#090b10]/85 border border-white/15 p-3 sm:p-4 flex flex-col min-h-0"
           >
-            <h4 class="text-xs font-black uppercase tracking-wider text-[#00e5ff] font-mono mb-2">
-              ★ KLASEMEN SEMENTARA RONDE INI:
+            <h4 class="text-xs font-black uppercase tracking-wider text-[#00f0ff] font-mono mb-2">
+              ★ CURRENT STANDINGS
             </h4>
             <div class="overflow-y-auto flex-1 space-y-1.5 pr-1">
               <div
                 v-for="(r, idx) in roundResult.playerResults"
                 :key="r.clientId"
-                class="p-2 border-2 flex items-center justify-between text-xs font-black transition-all"
+                class="p-2.5 rounded-lg border flex items-center justify-between text-xs font-black transition-all"
                 :class="
                   r.clientId === myClientId
-                    ? 'bg-[#00e5ff] border-white text-black'
-                    : 'bg-black/60 border-white/20 text-slate-300'
+                    ? 'bg-[#00f0ff] border-[#00f0ff] text-[#090b10]'
+                    : 'bg-[#161a25] border-white/10 text-slate-200'
                 "
-                style="transform: skewX(-4deg);"
               >
                 <div class="flex items-center gap-2">
-                  <span class="w-6 text-center font-mono font-black" :class="r.clientId === myClientId ? 'text-black' : 'text-[#e60012]'">
+                  <span class="w-6 text-center font-mono font-black" :class="r.clientId === myClientId ? 'text-[#090b10]' : 'text-[#d4ff00]'">
                     #0{{ idx + 1 }}
                   </span>
                   <span class="uppercase">{{ r.nickname }}</span>
                   <span
                     v-if="r.isCorrect"
-                    class="text-[9px] font-mono px-1 py-0.2 border"
-                    :class="r.clientId === myClientId ? 'bg-black text-[#00e5ff] border-black' : 'bg-[#e60012] text-white border-white'"
+                    class="text-[9px] font-mono px-1.5 py-0.5 rounded"
+                    :class="r.clientId === myClientId ? 'bg-[#090b10] text-[#00f0ff]' : 'bg-[#d4ff00] text-[#090b10]'"
                   >
                     +{{ r.pointsEarned }}
                   </span>
@@ -1383,66 +1349,65 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="text-center text-xs text-slate-400 font-mono font-bold py-1">
-            Ronde berikutnya akan dimulai otomatis dalam hitungan detik...
+            Next round starts automatically in a few seconds...
           </div>
         </div>
 
-        <!-- ================= STAGE 4: PODIUM SCREEN (ALL-OUT ATTACK FINISHER) ================= -->
+        <!-- ================= STAGE 4: PODIUM SCREEN ================= -->
         <div v-else-if="triviaState.status === 'podium'" class="flex flex-col justify-between gap-4 w-full my-auto">
-          <!-- Massive All-Out Attack Header -->
+          <!-- Massive Victory Header -->
           <div class="text-center space-y-1 pt-2">
             <div
-              class="inline-block px-4 py-1 bg-[#e60012] border-2 border-white text-white font-black text-xs uppercase tracking-widest shadow-[3px_3px_0px_#000]"
-              style="transform: skewX(-14deg);"
+              class="inline-block px-4 py-1 rounded-md bg-[#d4ff00] text-[#090b10] font-black text-xs uppercase tracking-widest font-mono"
             >
-              ★ MISSION ACCOMPLISHED ★
+              ★ MATCH COMPLETE ★
             </div>
-            <h2 class="text-2xl sm:text-4xl font-black text-white italic uppercase tracking-wider drop-shadow-lg">
-              THE SHOW'S OVER!
+            <h2 class="text-2xl sm:text-4xl font-black text-white uppercase tracking-wider font-display">
+              WINNERS PODIUM!
             </h2>
-            <p class="text-xs font-mono text-[#00e5ff] tracking-widest uppercase">
-              [PHANTOM_THIEVES_PODIUM_OF_FAME]
+            <p class="text-xs font-mono text-[#00f0ff] tracking-widest uppercase">
+              FINAL LEADERBOARD
             </p>
           </div>
 
-          <!-- 3 Angular Geometric Pedestals -->
+          <!-- 3 Geometric Pedestals -->
           <div class="grid grid-cols-3 gap-2 sm:gap-4 items-end pt-4 pb-2">
-            <!-- Rank 2 (Perak / Silver) -->
-            <div class="flex flex-col items-center" style="transform: skewX(-4deg);">
+            <!-- Rank 2 (Silver) -->
+            <div class="flex flex-col items-center">
               <span class="text-2xl sm:text-3xl mb-1">🥈</span>
               <span class="text-xs sm:text-sm font-black text-slate-200 truncate max-w-[95px] sm:max-w-[130px] uppercase text-center">
                 {{ podium[1]?.nickname || '-' }}
               </span>
-              <span class="text-[11px] font-mono font-black text-[#00e5ff]">{{ podium[1]?.score || 0 }} PTS</span>
-              <div class="w-full h-24 sm:h-32 bg-slate-800 border-3 border-slate-300 flex items-center justify-center font-black text-2xl text-slate-300 shadow-[5px_5px_0px_#000] mt-2">
+              <span class="text-[11px] font-mono font-black text-[#00f0ff]">{{ podium[1]?.score || 0 }} PTS</span>
+              <div class="w-full h-24 sm:h-32 rounded-t-xl bg-[#161a25] border border-slate-400/50 flex items-center justify-center font-black text-2xl text-slate-300 mt-2">
                 2
               </div>
             </div>
 
-            <!-- Rank 1 (MVP Emas / Gold) -->
-            <div class="flex flex-col items-center" style="transform: skewX(-4deg);">
+            <!-- Rank 1 (MVP Gold) -->
+            <div class="flex flex-col items-center">
               <span class="text-3xl sm:text-4xl mb-1 animate-bounce">👑</span>
-              <div class="p5-cutout-red text-[9px] font-black uppercase font-mono mb-0.5">
-                MVP MASTER THIEF
+              <div class="px-2 py-0.5 rounded bg-[#ffb800] text-[#090b10] text-[9px] font-black uppercase font-mono mb-0.5">
+                MVP CHAMPION
               </div>
-              <span class="text-xs sm:text-base font-black text-[#ffe600] truncate max-w-[110px] sm:max-w-[150px] uppercase text-center">
+              <span class="text-xs sm:text-base font-black text-[#ffb800] truncate max-w-[110px] sm:max-w-[150px] uppercase text-center">
                 {{ podium[0]?.nickname || '-' }}
               </span>
-              <span class="text-xs font-mono font-black text-[#ffe600]">{{ podium[0]?.score || 0 }} PTS</span>
-              <div class="w-full h-32 sm:h-44 bg-[#e60012] border-3 border-white flex flex-col items-center justify-center font-black text-4xl text-white shadow-[6px_6px_0px_#000] mt-2 animate-p5-glow">
+              <span class="text-xs font-mono font-black text-[#d4ff00]">{{ podium[0]?.score || 0 }} PTS</span>
+              <div class="w-full h-32 sm:h-44 rounded-t-xl bg-[#d4ff00]/15 border-2 border-[#ffb800] flex flex-col items-center justify-center font-black text-4xl text-[#ffb800] shadow-[0_0_28px_rgba(255,184,0,0.2)] mt-2">
                 <span>1</span>
                 <span class="text-[10px] font-mono tracking-widest uppercase text-white/80">WINNER</span>
               </div>
             </div>
 
-            <!-- Rank 3 (Perunggu / Bronze) -->
-            <div class="flex flex-col items-center" style="transform: skewX(-4deg);">
+            <!-- Rank 3 (Bronze) -->
+            <div class="flex flex-col items-center">
               <span class="text-2xl sm:text-3xl mb-1">🥉</span>
               <span class="text-xs sm:text-sm font-black text-slate-200 truncate max-w-[95px] sm:max-w-[130px] uppercase text-center">
                 {{ podium[2]?.nickname || '-' }}
               </span>
-              <span class="text-[11px] font-mono font-black text-[#e60012]">{{ podium[2]?.score || 0 }} PTS</span>
-              <div class="w-full h-20 sm:h-24 bg-amber-950 border-3 border-amber-600 flex items-center justify-center font-black text-xl text-amber-200 shadow-[5px_5px_0px_#000] mt-2">
+              <span class="text-[11px] font-mono font-black text-[#ff3366]">{{ podium[2]?.score || 0 }} PTS</span>
+              <div class="w-full h-20 sm:h-24 rounded-t-xl bg-[#161a25] border border-amber-700/60 flex items-center justify-center font-black text-xl text-amber-300 mt-2">
                 3
               </div>
             </div>
@@ -1450,40 +1415,37 @@ onBeforeUnmount(() => {
 
           <!-- Auto Resume Countdown & CTA -->
           <div
-            class="p-3.5 sm:p-4 bg-black border-2 border-white flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left shadow-[4px_4px_0px_#000]"
-            style="transform: skewX(-2deg);"
+            class="p-3.5 sm:p-4 rounded-xl bg-[#090b10] border border-white/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left"
           >
             <div>
-              <h4 class="text-xs sm:text-sm font-black text-white uppercase italic">
-                Musik jukebox kantor otomatis berlanjut dalam <span class="font-mono text-[#ffe600] text-base">{{ podiumCountdown }}s</span>...
+              <h4 class="text-xs sm:text-sm font-black text-white uppercase">
+                Room music resumes automatically in <span class="font-mono text-[#d4ff00] text-base">{{ podiumCountdown }}s</span>...
               </h4>
-              <p class="text-[11px] text-slate-400 font-mono">Posisi detik lagu terakhir tersimpan dengan aman.</p>
+              <p class="text-[11px] text-slate-400 font-mono">Your previous track timestamp is safely saved.</p>
             </div>
 
             <button
               v-if="isHost"
               type="button"
-              class="w-full sm:w-auto px-5 py-2.5 bg-[#e60012] hover:bg-white text-white hover:text-black border-2 border-white font-black text-xs uppercase italic tracking-wider shadow-[3px_3px_0px_#000] active:scale-95 transition-all cursor-pointer shrink-0"
-              style="transform: skewX(-8deg);"
+              class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#d4ff00] hover:bg-white text-[#090b10] font-black text-xs uppercase tracking-wider active:scale-95 transition-all cursor-pointer shrink-0"
               @click="closeOrLeave"
             >
-              LANJUT PUTAR JUKEBOX 🎵
+              RESUME JUKEBOX 🎵
             </button>
             <button
               v-else
               type="button"
-              class="w-full sm:w-auto px-5 py-2.5 bg-black hover:bg-white text-white hover:text-black border-2 border-white font-black text-xs uppercase italic tracking-wider shadow-[3px_3px_0px_#000] active:scale-95 transition-all cursor-pointer shrink-0"
-              style="transform: skewX(-8deg);"
+              class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#161a25] hover:bg-white text-white hover:text-[#090b10] border border-white/20 font-black text-xs uppercase tracking-wider active:scale-95 transition-all cursor-pointer shrink-0"
               @click="closeOrLeave"
             >
-              KEMBALI KE JUKEBOX 🎵
+              BACK TO JUKEBOX 🎵
             </button>
           </div>
         </div>
 
       </main>
 
-      <!-- Speaker Choice Confirmation Modal (Speaker Host vs Speaker Sendiri) -->
+      <!-- Speaker Choice Confirmation Modal -->
       <Transition
         enter-active-class="transition duration-200 ease-out"
         enter-from-class="opacity-0 scale-95"
@@ -1494,56 +1456,52 @@ onBeforeUnmount(() => {
       >
         <div
           v-if="showSpeakerPrompt && !isHost"
-          class="absolute inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-md"
+          class="absolute inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#090b10]/90 backdrop-blur-md"
         >
           <div
-            class="w-full max-w-md p-5 sm:p-6 bg-[#0b0b14] border-4 border-white shadow-[8px_8px_0px_#000] flex flex-col text-center space-y-4"
-            style="transform: skewX(-2deg);"
+            class="w-full max-w-md p-5 sm:p-6 rounded-2xl bg-[#11141d] border border-white/20 shadow-[0_24px_64px_rgba(0,0,0,0.85)] flex flex-col text-center space-y-4"
           >
             <div
-              class="w-12 h-12 bg-[#e60012] border-2 border-white flex items-center justify-center text-2xl mx-auto shadow-[3px_3px_0px_#000]"
-              style="transform: rotate(-3deg);"
+              class="w-12 h-12 rounded-xl bg-[#00f0ff]/15 border border-[#00f0ff]/40 text-[#00f0ff] flex items-center justify-center text-2xl mx-auto"
             >
               🎧
             </div>
 
             <div class="space-y-1">
-              <h3 class="text-base sm:text-lg font-black uppercase italic tracking-wider text-white">
-                PILIH JALUR SUARA TEBAK LAGU
+              <h3 class="text-base sm:text-lg font-black uppercase tracking-wider text-white font-display">
+                CHOOSE TRIVIA AUDIO OUTPUT
               </h3>
               <p class="text-xs text-slate-300 leading-relaxed">
-                Ingin mendengarkan cuplikan lagu dari mana? Kamu bisa mengubahnya kapan saja di menu atas.
+                Where would you like to hear the song clips? You can switch this anytime from the top bar.
               </p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <!-- Option 1: Speaker Host -->
+              <!-- Option 1: Room Speakers -->
               <button
                 type="button"
-                class="p-4 bg-black hover:bg-white text-white hover:text-black border-2 border-white flex flex-col items-center justify-center gap-1.5 transition cursor-pointer shadow-[3px_3px_0px_#000] active:scale-95"
-                style="transform: skewX(-6deg);"
+                class="p-4 rounded-xl bg-[#161a25] hover:bg-white text-white hover:text-[#090b10] border border-white/15 flex flex-col items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
                 @click="setSpeakerChoice('host')"
               >
                 <span class="text-2xl">📢</span>
-                <span class="text-xs font-black uppercase">Speaker Host</span>
-                <span class="text-[10px] opacity-80 text-center leading-tight">Dengar dari speaker utama ruangan</span>
+                <span class="text-xs font-black uppercase">Room Speakers</span>
+                <span class="text-[10px] opacity-80 text-center leading-tight">Listen via the main host speakers</span>
               </button>
 
-              <!-- Option 2: Speaker Sendiri -->
+              <!-- Option 2: This Device -->
               <button
                 type="button"
-                class="p-4 bg-[#00e5ff] hover:bg-white text-black border-2 border-white flex flex-col items-center justify-center gap-1.5 transition cursor-pointer shadow-[3px_3px_0px_#000] active:scale-95"
-                style="transform: skewX(-6deg);"
+                class="p-4 rounded-xl bg-[#00f0ff] hover:bg-white text-[#090b10] font-black flex flex-col items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
                 @click="setSpeakerChoice('self')"
               >
                 <span class="text-2xl">🔊</span>
-                <span class="text-xs font-black uppercase">Speaker Sendiri</span>
-                <span class="text-[10px] text-black/80 text-center leading-tight">Putar cuplikan di HP / earphone</span>
+                <span class="text-xs font-black uppercase">This Device</span>
+                <span class="text-[10px] text-[#090b10]/80 text-center leading-tight">Play clips on your phone or headphones</span>
               </button>
             </div>
 
             <div class="text-[10px] font-mono text-slate-400 pt-1">
-              Tips: Pilih "Speaker Sendiri" jika kamu berada jauh dari speaker komputer Host.
+              Tip: Pick "This Device" if you're far away from the main room speakers.
             </div>
           </div>
         </div>

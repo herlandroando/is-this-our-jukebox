@@ -40,14 +40,16 @@ const hostNickname = computed(() => {
 const categoryName = computed(() => {
   const catId = triviaState.value?.settings.categoryId || jukeboxClient.triviaInvitationData.value?.categoryId;
   switch (catId) {
-    case "pop-indo": return "Pop Indo 2000-an";
-    case "indie-indo": return "Hits Indo Terkini";
-    case "rock-indo": return "Rock Indonesia";
-    case "western-hits": return "Western Hits";
+    case "pop-indo": return "2000s Indo Pop";
+    case "indie-indo": return "Modern Indo Hits & Indie";
+    case "rock-indo": return "Indonesian Rock";
+    case "western-hits": return "Western Classics";
+    case "western-classics": return "Western Classics";
+    case "hits-00s": return "2000s Throwback Hits";
     case "anime-jp": return "Anime OST & J-Pop";
-    case "kpop": return "K-Pop Hits";
-    case "office-history": return "Riwayat Kantor";
-    default: return "Lagu Hits";
+    case "kpop": return "K-Pop Super Hits";
+    case "office-history": return "Room Favorites";
+    default: return "Top Hits";
   }
 });
 
@@ -80,68 +82,41 @@ function dismiss() {
       v-if="shouldShowBanner"
       class="fixed top-3 sm:top-5 left-1/2 -translate-x-1/2 z-50 w-[95%] max-w-lg select-none"
     >
-      <!-- Persona 5 Calling Card Envelope / Card Shape -->
-      <div
-        class="relative bg-[#e60012] border-3 border-white p-3 sm:p-4 shadow-[6px_6px_0px_#000000] p5-speedlines flex items-center justify-between gap-2.5 sm:gap-3 overflow-hidden"
-        style="transform: skewX(-10deg) rotate(-0.5deg);"
-      >
-        <!-- Halftone overlay pattern -->
-        <div class="absolute inset-0 opacity-15 p5-halftone-dots pointer-events-none"></div>
-
-        <!-- Top-Left Calling Card Stamp -->
-        <div
-          class="absolute -top-2.5 -left-2 bg-black text-white px-2.5 py-0.5 border border-white text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow-[2px_2px_0px_#000]"
-          style="transform: skewX(-12deg) rotate(-2deg);"
-        >
-          ★ TAKE YOUR HEART ★
-        </div>
-
-        <!-- Left Visual: Mask / Fire Icon + Mission Briefing -->
-        <div
-          class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 relative z-10"
-          style="transform: skewX(10deg);"
-        >
-          <div
-            class="w-10 h-10 sm:w-11 sm:h-11 bg-black border-2 border-white flex items-center justify-center shrink-0 shadow-[3px_3px_0px_#000] text-xl"
-            style="transform: rotate(-3deg);"
-          >
-            🎭
+      <div class="relative bg-[#11141d] border-2 border-[#d4ff00] rounded-xl p-3 sm:p-4 shadow-[6px_6px_0px_#000000] flex items-center justify-between gap-3 overflow-hidden">
+        <div class="flex items-center gap-3 min-w-0 flex-1 relative z-10">
+          <div class="w-10 h-10 bg-[#d4ff00] text-[#090b10] border border-white rounded-lg flex items-center justify-center shrink-0">
+            <UiIcon name="music" :size="20" />
           </div>
 
           <div class="flex flex-col min-w-0 leading-tight">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="p5-cutout-black text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
-                CALLING CARD
+              <span class="px-1.5 py-0.5 rounded bg-[#d4ff00] text-[#090b10] font-display text-[10px] font-bold uppercase tracking-wider">
+                TRIVIA CHALLENGE
               </span>
-              <span class="text-white text-[11px] sm:text-xs font-black truncate drop-shadow-md">
+              <span class="text-[#00f0ff] text-[11px] font-mono font-bold truncate">
                 from {{ hostNickname }}
               </span>
             </div>
-            <div class="mt-1 flex items-baseline gap-1 text-white text-xs sm:text-sm font-black truncate">
-              <span class="text-black bg-white px-1 font-mono text-[10px] uppercase">TARGET</span>
+            <div class="mt-1 flex items-baseline gap-1.5 text-white text-xs sm:text-sm font-bold truncate">
+              <span class="text-[#9ba3b8] font-mono text-[10px] uppercase">TARGET:</span>
               <span class="truncate uppercase tracking-wide">{{ categoryName }}</span>
             </div>
           </div>
         </div>
 
-        <!-- Right Visual: Infiltrate CTA & Dismiss -->
-        <div
-          class="flex items-center gap-2 shrink-0 relative z-10"
-          style="transform: skewX(10deg);"
-        >
+        <div class="flex items-center gap-2 shrink-0 relative z-10">
           <button
             type="button"
-            class="px-3 sm:px-4 py-2 bg-black hover:bg-white text-white hover:text-black border-2 border-white font-black text-xs sm:text-sm uppercase tracking-wider transition-all duration-150 cursor-pointer shadow-[3px_3px_0px_#000] active:scale-95 animate-pulse"
-            style="transform: skewX(-6deg);"
+            class="px-3.5 py-2 bg-[#d4ff00] hover:bg-white text-[#090b10] border border-white rounded-lg font-display font-bold text-xs uppercase tracking-wider transition-all cursor-pointer shadow-[2px_2px_0px_#000] active:scale-95"
             @click="join"
           >
-            INFILTRATE! ⚔️
+            JOIN MATCH
           </button>
 
           <button
             type="button"
-            class="w-7 h-7 sm:w-8 sm:h-8 bg-black/80 hover:bg-black text-white border border-white flex items-center justify-center transition-all cursor-pointer shadow-[2px_2px_0px_#000] active:scale-90"
-            title="Abaikan misi"
+            class="w-8 h-8 bg-[#161a25] hover:bg-[#ff3366] text-white border border-white/25 rounded-lg flex items-center justify-center transition-all cursor-pointer active:scale-90"
+            title="Dismiss invitation"
             @click="dismiss"
           >
             <UiIcon name="x" :size="14" />

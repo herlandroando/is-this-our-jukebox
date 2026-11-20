@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from "vue";
+import { ref, watch, onMounted, onBeforeUnmount } from "vue";
 import type { MemberRole, QueueTrack, TriviaGameState } from "../../../shared/types.ts";
 import type { HeadphoneSyncStatus } from "../../../shared/useHeadphoneAudio.ts";
 import DesktopHeader from "./DesktopHeader.vue";
@@ -14,11 +14,12 @@ import PersonaCommandRibbon from "../../persona/PersonaCommandRibbon.vue";
 import PersonaNowPlayingGauge from "../../persona/PersonaNowPlayingGauge.vue";
 import PersonaOverlayPanel from "../../persona/PersonaOverlayPanel.vue";
 import PersonaGameCatalogView from "../../persona/PersonaGameCatalogView.vue";
+import ChatLogView from "../../chat/ChatLogView.vue";
+import { jukeboxClient } from "../../../shared/ws.ts";
 import { useJukeChanMood } from "../../../shared/useJukeChanMood.ts";
-import { registerModal } from "../../../shared/useModalStack.ts";
 
 const props = defineProps<{
-  activeTab: "queue" | "catalog" | "lyrics";
+  activeTab: "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat";
   status: string;
   myRole: MemberRole;
   isDjOrHost: boolean;
@@ -47,7 +48,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: "selectTab", tab: "queue" | "catalog" | "lyrics"): void;
+  (e: "selectTab", tab: "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat"): void;
   (e: "openPasscodeModal"): void;
   (e: "updateNickname", nickname: string): void;
   (e: "toggleFavorite"): void;
@@ -70,6 +71,7 @@ const emit = defineEmits<{
   (e: "openLeaderboardModal"): void;
   (e: "openTriviaModal"): void;
   (e: "openLyricBombModal"): void;
+  (e: "openBeatSprinterModal"): void;
   (e: "openGameHub"): void;
 }>();
 
@@ -80,11 +82,11 @@ const {
   onKaraokeToggled,
 } = useJukeChanMood();
 
-// Overlay active state: "none" = full-screen Juke-chan battle stage
-type OverlayType = "none" | "queue" | "catalog" | "lyrics" | "games";
-const activeOverlay = ref<OverlayType>("none");
+type OverlayType = "none" | "queue" | "catalog" | "lyrics" | "games" | "chat";
+const activeOverlay = ref<OverlayType>(
+  props.activeTab === "stage" ? "none" : (props.activeTab as OverlayType) || "queue"
+);
 
-// Watch if user searched query from vibe or prop
 watch(
   () => props.prefillSearchQuery,
   (newQ) => {
@@ -94,49 +96,37 @@ watch(
   }
 );
 
-// Watch tab selection from parent
 watch(
   () => props.activeTab,
   (tab) => {
-    if (tab) {
+    if (tab === "stage" || tab === "none") {
+      activeOverlay.value = "none";
+    } else if (tab) {
       activeOverlay.value = tab;
+      if (tab === "chat") {
+        jukeboxClient.resetUnreadChatCount();
+      }
     }
   }
 );
 
-let unregisterOverlay: (() => void) | null = null;
-watch(activeOverlay, (val) => {
-  if (unregisterOverlay) {
-    unregisterOverlay();
-    unregisterOverlay = null;
+function selectChannel(tab: OverlayType) {
+  activeOverlay.value = tab;
+  if (tab === "chat") {
+    jukeboxClient.resetUnreadChatCount();
+    onTabSwitch("queue");
+  } else if (tab === "queue" || tab === "catalog" || tab === "lyrics") {
+    onTabSwitch(tab);
   }
-  if (val !== "none") {
-    unregisterOverlay = registerModal("client-overlay", () => {
-      closeOverlay();
-    });
-  }
-});
-onBeforeUnmount(() => {
-  if (unregisterOverlay) {
-    unregisterOverlay();
-    unregisterOverlay = null;
-  }
-});
-
-function toggleOverlay(tab: "queue" | "catalog" | "lyrics" | "games") {
-  if (activeOverlay.value === tab) {
-    activeOverlay.value = "none";
-  } else {
-    activeOverlay.value = tab;
-    if (tab !== "games") {
-      onTabSwitch(tab);
-      emit("selectTab", tab);
-    }
-  }
+  emit("selectTab", tab);
 }
 
-function closeOverlay() {
-  activeOverlay.value = "none";
+function toggleStageFocus() {
+  if (activeOverlay.value === "none") {
+    selectChannel("queue");
+  } else {
+    selectChannel("none");
+  }
 }
 
 function handleTrackRequested(track: { title: string }) {
@@ -154,23 +144,26 @@ function handleToggleKaraoke() {
   emit("toggleKaraoke");
 }
 
-function handleQuickVibe(query: string) {
-  activeOverlay.value = "catalog";
-  emit("openCatalog", query);
+function onExternalOpenChat() {
+  selectChannel("chat");
 }
 
-const quickPickVibes = [
-  { label: "Sheila On 7", query: "Sheila On 7 Dan" },
-  { label: "Dewa 19", query: "Dewa 19 Kangen" },
-  { label: "Queen", query: "Queen Bohemian Rhapsody" },
-  { label: "Coldplay", query: "Coldplay Fix You" },
-  { label: "Bruno Mars", query: "Bruno Mars Just The Way You Are" },
-];
+onMounted(() => {
+  if (typeof window !== "undefined") {
+    window.addEventListener("open-jukebox-chat", onExternalOpenChat);
+  }
+});
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("open-jukebox-chat", onExternalOpenChat);
+  }
+});
 </script>
 
 <template>
-  <div class="client-desktop-layout flex flex-col gap-3.5 h-full max-h-full min-h-0 overflow-hidden select-none">
-    <!-- Desktop Persona 5 Top Bar -->
+  <div class="client-desktop-layout flex flex-col gap-3 h-full max-h-full min-h-0 overflow-hidden select-none">
+    <!-- Top Broadcast Header -->
     <DesktopHeader
       class="shrink-0"
       :status="status"
@@ -183,214 +176,225 @@ const quickPickVibes = [
       :karaokeEnabled="karaokeEnabled"
       @openPasscodeModal="emit('openPasscodeModal')"
       @updateNickname="emit('updateNickname', $event)"
-      @selectTab="toggleOverlay"
+      @selectTab="selectChannel($event === 'stage' ? 'none' : ($event as OverlayType))"
+      @toggleStageFocus="toggleStageFocus"
       @openGameHub="emit('openGameHub')"
       @openTriviaModal="emit('openTriviaModal')"
       @openRhythmModal="emit('openRhythmModal')"
       @openLeaderboardModal="emit('openLeaderboardModal')"
     />
 
-    <!-- Main Full-Screen Persona 5 Battle Stage Grid -->
-    <div class="flex-1 min-h-0 grid grid-cols-12 gap-5 items-stretch relative overflow-hidden">
-      <!-- LEFT SECTION: Juke-chan Full-Screen Centerpiece + Dynamic Command Ribbons -->
+    <!-- Persistent Broadcast Console Grid -->
+    <div class="flex-1 min-h-0 grid grid-cols-12 gap-4 items-stretch relative overflow-hidden">
+      <!-- LEFT BROADCAST DECK: Juke-chan Stage + Persistent Now Playing + Reaction Dock -->
       <div
-        class="transition-all duration-300 flex flex-col justify-between gap-3 h-full min-h-0 overflow-hidden"
+        class="transition-all duration-300 flex flex-col gap-3 h-full min-h-0 overflow-hidden"
         :class="activeOverlay === 'none' ? 'col-span-7 xl:col-span-8' : 'col-span-5 xl:col-span-5'"
       >
-        <!-- The Grand Persona Stage Canvas -->
         <div class="relative flex-1 min-h-0 flex flex-col overflow-hidden">
-          <!-- Juke-chan Mascot Stage with Integrated Command Ribbons Slot -->
           <JukeChanStage
             class="flex-1 h-full min-h-0"
             :track="nowPlaying"
             :isPlaying="isPlaying"
             :compact="activeOverlay !== 'none'"
-            :fullScreen="true"
+            :fullScreen="activeOverlay === 'none'"
             :interactive="true"
-            :sideLayout="activeOverlay !== 'none'"
-          >
-            <template #commands>
-              <!-- Ribbon 1: Queue -->
-              <PersonaCommandRibbon
-                label="QUEUE // PLAYLIST"
-                sublabel="SYS.PLAYLIST_VOTES"
-                icon="list-music"
-                color="red"
-                :active="activeOverlay === 'queue'"
-                :badge="queue.length"
-                shortcut="1"
-                :size="activeOverlay !== 'none' ? 'sm' : 'md'"
-                @click="toggleOverlay('queue')"
-              />
-
-              <!-- Ribbon 2: Catalog -->
-              <PersonaCommandRibbon
-                label="CATALOG // SEARCH"
-                sublabel="ARCHIVE.DISCOVERY"
-                icon="sparkles"
-                color="cyan"
-                :active="activeOverlay === 'catalog'"
-                shortcut="2"
-                :size="activeOverlay !== 'none' ? 'sm' : 'md'"
-                @click="toggleOverlay('catalog')"
-              />
-
-              <!-- Ribbon 3: Lyrics -->
-              <PersonaCommandRibbon
-                label="LYRICS // VOCAL"
-                sublabel="VOCAL.SYNC_FEED"
-                icon="mic"
-                color="yellow"
-                :active="activeOverlay === 'lyrics'"
-                shortcut="3"
-                :size="activeOverlay !== 'none' ? 'sm' : 'md'"
-                @click="toggleOverlay('lyrics')"
-              />
-
-              <!-- Ribbon 4: Games Arcade Center -->
-              <PersonaCommandRibbon
-                label="GAMES // ARCADE"
-                sublabel="MINIGAME_CENTER"
-                icon="crown"
-                color="red"
-                shortcut="4"
-                :active="activeOverlay === 'games'"
-                :size="activeOverlay !== 'none' ? 'sm' : 'md'"
-                @click="toggleOverlay('games')"
-              />
-            </template>
-          </JukeChanStage>
+          />
         </div>
 
-        <!-- Quick Trending Vibes Station (Persona Slanted Pill Deck) -->
-        <div
-          class="bg-[#0b0b14] border-2 border-white p-3 sm:p-3.5 flex items-center justify-between gap-3 shadow-[5px_5px_0px_#000] shrink-0"
-          style="transform: skewX(-2deg);"
-        >
-          <div class="flex items-center gap-2 shrink-0">
-            <span class="w-2 h-2 bg-[#e60012] rotate-45"></span>
-            <span class="text-xs font-black italic tracking-wider text-white uppercase">TRENDING VIBES:</span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              v-for="vibe in quickPickVibes"
-              :key="vibe.label"
-              type="button"
-              class="px-2.5 py-1 bg-black border border-white/40 hover:border-[#00e5ff] hover:text-[#00e5ff] text-slate-300 text-[11px] font-bold uppercase transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
-              style="transform: skewX(-10deg);"
-              @click="handleQuickVibe(vibe.query)"
-            >
-              + {{ vibe.label }}
-            </button>
-          </div>
-        </div>
+        <!-- Always-Visible Audio Telemetry & Headphone Deck -->
+        <PersonaNowPlayingGauge
+          class="shrink-0"
+          :track="nowPlaying"
+          :isPlaying="isPlaying"
+          :isDjOrHost="isDjOrHost"
+          :karaokeEnabled="karaokeEnabled"
+          :karaokeLevel="karaokeLevel"
+          :volume="volume"
+          :currentTime="currentTime"
+          :duration="duration"
+          :isFavorite="isFavorite"
+          :isTunedIn="isTunedIn"
+          :isMuted="isMuted"
+          :personalVolume="personalVolume"
+          :syncStatus="syncStatus"
+          :driftMs="driftMs"
+          :allowRemoteAudio="allowRemoteAudio"
+          @toggleFavorite="emit('toggleFavorite')"
+          @openLyrics="selectChannel('lyrics')"
+          @seek="emit('seek', $event)"
+          @lockedSeekClick="emit('lockedSeekClick')"
+          @togglePlay="emit('togglePlay')"
+          @skip="emit('skip')"
+          @toggleKaraoke="handleToggleKaraoke"
+          @setKaraokeLevel="emit('setKaraokeLevel', $event)"
+          @updateVolume="emit('updateVolume', $event)"
+          @tuneIn="emit('tuneIn')"
+          @tuneOut="emit('tuneOut')"
+          @toggleMute="emit('toggleMute')"
+          @setPersonalVolume="emit('setPersonalVolume', $event)"
+        />
       </div>
 
-      <!-- RIGHT SECTION: Persona 5 Party Status HP/SP Gauge OR Dynamic Overlay Panel -->
+      <!-- RIGHT WORKSPACE CONSOLE: Channel Tabs + Active Panel OR Stage Focus Info -->
       <div
-        class="transition-all duration-300 flex flex-col gap-4 min-w-0 h-full min-h-0 overflow-hidden"
+        class="transition-all duration-300 flex flex-col gap-3 min-w-0 h-full min-h-0 overflow-hidden"
         :class="activeOverlay === 'none' ? 'col-span-5 xl:col-span-4' : 'col-span-7 xl:col-span-7'"
       >
-        <!-- IF NO OVERLAY: Display Party HP/SP Gauges + Live Reaction Station -->
-        <div v-if="activeOverlay === 'none'" class="flex flex-col gap-4 justify-between h-full min-h-0 overflow-y-auto pr-1">
-          <!-- Persona 5 Now Playing HP/SP Battle Gauge -->
-          <PersonaNowPlayingGauge
-            :track="nowPlaying"
-            :isPlaying="isPlaying"
-            :isDjOrHost="isDjOrHost"
-            :karaokeEnabled="karaokeEnabled"
-            :karaokeLevel="karaokeLevel"
-            :volume="volume"
-            :currentTime="currentTime"
-            :duration="duration"
-            :isFavorite="isFavorite"
-            :isTunedIn="isTunedIn"
-            :isMuted="isMuted"
-            :personalVolume="personalVolume"
-            :syncStatus="syncStatus"
-            :driftMs="driftMs"
-            :allowRemoteAudio="allowRemoteAudio"
-            @toggleFavorite="emit('toggleFavorite')"
-            @openLyrics="toggleOverlay('lyrics')"
-            @seek="emit('seek', $event)"
-            @lockedSeekClick="emit('lockedSeekClick')"
-            @togglePlay="emit('togglePlay')"
-            @skip="emit('skip')"
-            @toggleKaraoke="handleToggleKaraoke"
-            @setKaraokeLevel="emit('setKaraokeLevel', $event)"
-            @updateVolume="emit('updateVolume', $event)"
-            @tuneIn="emit('tuneIn')"
-            @tuneOut="emit('tuneOut')"
-            @toggleMute="emit('toggleMute')"
-            @setPersonalVolume="emit('setPersonalVolume', $event)"
+        <!-- Horizontal Tactical Channel Bar -->
+        <div class="shrink-0 flex flex-wrap items-center gap-1.5 pb-0.5">
+          <PersonaCommandRibbon
+            label="Queue"
+            icon="list-music"
+            color="lime"
+            :active="activeOverlay === 'queue'"
+            :badge="queue.length"
+            shortcut="1"
+            :compactTab="true"
+            @click="selectChannel('queue')"
           />
+          <PersonaCommandRibbon
+            label="Catalog"
+            icon="sparkles"
+            color="cyan"
+            :active="activeOverlay === 'catalog'"
+            shortcut="2"
+            :compactTab="true"
+            @click="selectChannel('catalog')"
+          />
+          <PersonaCommandRibbon
+            label="Lyrics"
+            icon="mic"
+            color="lime"
+            :active="activeOverlay === 'lyrics'"
+            shortcut="3"
+            :compactTab="true"
+            @click="selectChannel('lyrics')"
+          />
+          <PersonaCommandRibbon
+            label="Arcade"
+            icon="gamepad"
+            color="red"
+            :active="activeOverlay === 'games'"
+            shortcut="4"
+            :compactTab="true"
+            @click="selectChannel('games')"
+          />
+          <PersonaCommandRibbon
+            label="Chat"
+            icon="message-square"
+            color="cyan"
+            :active="activeOverlay === 'chat'"
+            :badge="jukeboxClient.unreadChatCount.value > 0 ? jukeboxClient.unreadChatCount.value : undefined"
+            :badgeVariant="jukeboxClient.unreadChatCount.value > 0 ? 'alert' : 'default'"
+            shortcut="5"
+            :compactTab="true"
+            @click="selectChannel('chat')"
+          />
+        </div>
 
-          <!-- Live Room Reactions Dock -->
-          <div
-            class="bg-[#0b0b14] border-2 border-white p-4 shadow-[6px_6px_0px_#000] shrink-0"
-            style="transform: skewX(-2deg);"
-          >
-            <div class="flex items-center justify-between text-xs font-black uppercase text-white mb-2 pb-1 border-b border-white/20">
+        <!-- STAGE FOCUS STANDBY MODE -->
+        <div v-if="activeOverlay === 'none'" class="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto pr-0.5">
+          <!-- Room Reactions Dock -->
+          <div class="bg-[#11141d] border-2 border-white/18 rounded-xl p-4 shadow-[4px_4px_0px_#000] shrink-0">
+            <div class="flex items-center justify-between text-xs font-display font-bold uppercase text-white mb-2.5 pb-1.5 border-b border-white/10">
               <span class="flex items-center gap-1.5">
-                <span class="text-[#e60012]">●</span>
+                <span class="w-2 h-2 rounded-full bg-[#ff3366]"></span>
                 <span>ROOM EMOTES // SHOUTOUTS</span>
               </span>
-              <span class="text-[10px] font-mono text-cyan-400">1-TAP REACTION</span>
+              <span class="text-[10px] font-mono text-[#00f0ff]">1-TAP REACTION</span>
             </div>
-            <ReactionDock class="w-full" />
+            <ReactionDock class="w-full" @openChat="selectChannel('chat')" />
           </div>
 
-          <!-- Stage Interaction Guide Banner -->
-          <div
-            class="bg-[#141424] border-2 border-white/40 p-3.5 flex flex-col gap-1 text-slate-300 shadow-[4px_4px_0px_#000] shrink-0"
-            style="transform: skewX(-2deg);"
-          >
-            <div class="flex items-center gap-2 text-xs font-black text-[#00e5ff] uppercase">
-              <span>⚡ PERSONA 5 STAGE CONTROLS</span>
+          <!-- Up Next Queue Preview -->
+          <div class="bg-[#11141d] border-2 border-white/18 rounded-xl p-4 flex flex-col gap-2.5 shadow-[4px_4px_0px_#000] flex-1 min-h-0">
+            <div class="flex items-center justify-between">
+              <span class="font-display text-xs font-bold uppercase tracking-wider text-white">
+                UP NEXT ({{ queue.length }})
+              </span>
+              <button
+                type="button"
+                class="text-[11px] font-display font-bold text-[#d4ff00] hover:underline uppercase cursor-pointer"
+                @click="selectChannel('queue')"
+              >
+                OPEN FULL QUEUE →
+              </button>
             </div>
-            <p class="text-[11px] leading-relaxed">
-              Klik salah satu pita menu di samping Juke-chan untuk membuka antrean, katalog lagu, lirik, atau minigame arcade. Tekan <span class="text-white font-black underline">[O BACK]</span> untuk kembali ke panggung penuh kapan saja.
-            </p>
+
+            <div v-if="queue.length === 0" class="flex-1 flex flex-col items-center justify-center text-center py-6 gap-2 text-[#9ba3b8]">
+              <UiIcon name="list-music" :size="24" class="text-[#6c748a]" />
+              <p class="text-xs">Queue is empty. Open the Catalog to request a song!</p>
+              <button type="button" class="btn-primary text-xs px-3.5 py-1.5 mt-1" @click="selectChannel('catalog')">
+                BROWSE CATALOG
+              </button>
+            </div>
+
+            <div v-else class="flex flex-col gap-2 overflow-y-auto pr-1">
+              <div
+                v-for="(item, idx) in queue.slice(0, 5)"
+                :key="item.queueId"
+                class="flex items-center gap-2.5 p-2 rounded-lg bg-[#161a25] border border-white/10"
+              >
+                <span class="font-mono text-xs font-bold text-[#d4ff00] w-5 text-center">#{{ idx + 1 }}</span>
+                <img v-if="item.thumbnail" :src="item.thumbnail" alt="" class="w-8 h-8 rounded object-cover shrink-0" />
+                <div class="flex-1 min-w-0">
+                  <div class="text-xs font-semibold text-white truncate">{{ item.title }}</div>
+                  <div class="text-[10px] text-[#9ba3b8] truncate">Req: {{ item.requestedBy }}</div>
+                </div>
+                <button
+                  type="button"
+                  class="px-2 py-1 rounded bg-[#090b10] hover:bg-[#d4ff00] hover:text-[#090b10] border border-white/15 font-mono text-[11px] font-bold text-[#00f0ff] transition-colors cursor-pointer"
+                  @click="handleUpvote(item.queueId)"
+                >
+                  ▲ {{ item.votes }}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- IF OVERLAY ACTIVE: Display Persona 5 Slanted Panel with [O BACK] -->
-        <div v-else class="h-full min-h-0 flex flex-col overflow-hidden">
-          <!-- 1. QUEUE OVERLAY -->
+        <!-- ACTIVE WORKSPACE PANEL -->
+        <div v-else class="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <!-- 1. QUEUE -->
           <PersonaOverlayPanel
             v-if="activeOverlay === 'queue'"
-            title="QUEUE // DAFTAR LAGU"
-            subtitle="DEMOCRATIC_PLAYLIST_SYSTEM"
+            title="QUEUE // UP NEXT"
+            subtitle="VOTED ROOM PLAYLIST"
             icon="list-music"
-            color="red"
+            color="lime"
             :badge="queue.length"
             class="h-full min-h-0"
-            @close="closeOverlay"
+            @close="toggleStageFocus"
           >
-            <DesktopQueueSection
-              class="flex-1 min-h-0 overflow-y-auto pr-1"
-              :queue="queue"
-              :activeListeners="activeListeners"
-              :headphoneCount="headphoneCount"
-              :myRole="myRole"
-              :currentClientId="currentClientId"
-              @openCatalog="emit('openCatalog', $event); activeOverlay = 'catalog'"
-              @upvote="handleUpvote"
-              @removeVote="emit('removeVote', $event)"
-              @removeTrack="emit('removeTrack', $event)"
-            />
+            <div class="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+              <DesktopQueueSection
+                class="flex-1 min-h-0 overflow-y-auto pr-1"
+                :queue="queue"
+                :activeListeners="activeListeners"
+                :headphoneCount="headphoneCount"
+                :myRole="myRole"
+                :currentClientId="currentClientId"
+                @openCatalog="emit('openCatalog', $event); selectChannel('catalog')"
+                @upvote="handleUpvote"
+                @removeVote="emit('removeVote', $event)"
+                @removeTrack="emit('removeTrack', $event)"
+              />
+              <div class="shrink-0 pt-2 border-t border-white/10">
+                <ReactionDock class="w-full" @openChat="selectChannel('chat')" />
+              </div>
+            </div>
           </PersonaOverlayPanel>
 
-          <!-- 2. CATALOG OVERLAY -->
+          <!-- 2. CATALOG -->
           <PersonaOverlayPanel
             v-else-if="activeOverlay === 'catalog'"
-            title="CATALOG // CARI LAGU"
-            subtitle="GLOBAL_MUSIC_ARCHIVE"
+            title="CATALOG // SEARCH MUSIC"
+            subtitle="YOUTUBE & SOUNDCLOUD"
             icon="sparkles"
             color="cyan"
             class="h-full min-h-0"
-            @close="closeOverlay"
+            @close="toggleStageFocus"
           >
             <CatalogView
               class="flex-1 min-h-0 overflow-y-auto pr-1"
@@ -401,15 +405,15 @@ const quickPickVibes = [
             />
           </PersonaOverlayPanel>
 
-          <!-- 3. LYRICS OVERLAY -->
+          <!-- 3. LYRICS -->
           <PersonaOverlayPanel
             v-else-if="activeOverlay === 'lyrics'"
             title="LYRICS // VOCAL KARAOKE"
-            subtitle="REALTIME_SYNCHRONIZED_TEXT"
+            subtitle="LIVE SYNCED LYRICS"
             icon="mic"
-            color="purple"
+            color="lime"
             class="h-full min-h-0"
-            @close="closeOverlay"
+            @close="toggleStageFocus"
           >
             <LyricsView
               class="flex-1 min-h-0 h-full"
@@ -421,19 +425,19 @@ const quickPickVibes = [
               :karaokeEnabled="karaokeEnabled"
               :karaokeLevel="karaokeLevel"
               @seek="emit('seek', $event)"
-              @back="closeOverlay"
+              @back="selectChannel('queue')"
             />
           </PersonaOverlayPanel>
 
-          <!-- 4. GAMES ARCADE OVERLAY -->
+          <!-- 4. GAMES ARCADE -->
           <PersonaOverlayPanel
             v-else-if="activeOverlay === 'games'"
-            title="GAMES // ARCADE CENTER"
-            subtitle="OFFICE_MINIGAME_HUB"
-            icon="crown"
+            title="ARCADE // GAME CENTER"
+            subtitle="MINIGAME HUB"
+            icon="gamepad"
             color="red"
             class="h-full min-h-0"
-            @close="closeOverlay"
+            @close="toggleStageFocus"
           >
             <PersonaGameCatalogView
               class="flex-1 min-h-0 overflow-y-auto pr-1"
@@ -442,8 +446,27 @@ const quickPickVibes = [
               :showOsuMode="showOsuMode ?? true"
               @openTrivia="emit('openTriviaModal')"
               @openLyricBomb="emit('openLyricBombModal')"
+              @openBeatSprinter="emit('openBeatSprinterModal')"
               @openRhythm="emit('openRhythmModal')"
               @openLeaderboard="emit('openLeaderboardModal')"
+            />
+          </PersonaOverlayPanel>
+
+          <!-- 5. CHAT & ACTIVITY LOG -->
+          <PersonaOverlayPanel
+            v-else-if="activeOverlay === 'chat'"
+            title="CHAT // ACTIVITY LOG"
+            subtitle="ROOM CHAT & EVENT FEED"
+            icon="message-square"
+            color="cyan"
+            class="h-full min-h-0"
+            @close="toggleStageFocus"
+          >
+            <ChatLogView
+              class="flex-1 min-h-0 h-full"
+              :currentClientId="currentClientId"
+              :myRole="myRole"
+              :nickname="nickname"
             />
           </PersonaOverlayPanel>
         </div>
@@ -451,6 +474,10 @@ const quickPickVibes = [
     </div>
 
     <!-- Immersive Floating Reaction Stream -->
-    <ReactionOverlay positionClass="bottom-8 right-8" />
+    <ReactionOverlay
+      positionClass="bottom-8 right-8"
+      :currentClientId="currentClientId"
+      @openChat="selectChannel('chat')"
+    />
   </div>
 </template>

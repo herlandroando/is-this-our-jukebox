@@ -108,14 +108,14 @@ export class TriviaGameManager {
   public async syncPreset(id: string): Promise<{ success: boolean; count: number; error?: string }> {
     const preset = jukeboxDb.getTriviaPreset(id);
     if (!preset || !preset.playlistId) {
-      return { success: false, count: 0, error: "Preset bukan tipe playlist atau tidak memiliki playlist ID" };
+      return { success: false, count: 0, error: "Preset is not a playlist type or has no playlist ID" };
     }
     try {
       const songs = await fetchPlaylistSongs(preset.playlistId, true, preset.id);
       this.broadcast("presetsUpdated", { presets: this.getPresets() });
       return { success: true, count: songs.length };
     } catch (err: any) {
-      return { success: false, count: 0, error: err?.message || "Gagal sinkronisasi" };
+      return { success: false, count: 0, error: err?.message || "Sync failed" };
     }
   }
 
@@ -132,17 +132,17 @@ export class TriviaGameManager {
     settings: TriviaGameSettings
   ): Promise<{ success: boolean; message?: string }> {
     if (this.isGameActive()) {
-      return { success: false, message: "Sesi tebak lagu sedang disiapkan atau sedang berjalan!" };
+      return { success: false, message: "A Guess the Song match is already being set up or in progress!" };
     }
 
     this.isCreatingLobby = true;
     try {
       this.clearAllTimers();
 
-      // 1. Pause lagu jukebox dan simpan posisi detiknya
+      // 1. Pause jukebox playback and save current position
       queueStore.pauseForTrivia();
 
-      // 2. Generate daftar pertanyaan & bank jawaban benar secara dinamis
+      // 2. Dynamically build questions and answer bank
       const { questions, answers } = await generateTriviaQuestions(
         settings.categoryId,
         settings.roundCount,
@@ -154,7 +154,7 @@ export class TriviaGameManager {
         queueStore.resumeAfterTrivia();
         return {
           success: false,
-          message: "Tidak ada lagu yang berhasil dimuat dari kategori/playlist ini. Pastikan playlist publik dan memiliki lagu.",
+          message: "No playable songs could be loaded from this category or playlist. Make sure the playlist is public and contains tracks.",
         };
       }
 
@@ -162,10 +162,10 @@ export class TriviaGameManager {
       this.correctAnswers = answers;
       this.currentRoundIndex = 0;
 
-      // 3. Pre-resolve seluruh stream audio ke cache agar saat diputar langsung 0ms
+      // 3. Pre-resolve audio streams into cache for instant playback
       preResolveTriviaStreams(questions);
 
-      // 4. Inisialisasi state lobby (Host default adalah MC/Spectator, bukan player tebak)
+      // 4. Initialize lobby state (Host defaults to MC/Spectator)
       this.state = {
         status: "lobby",
         hostClientId,
@@ -179,7 +179,7 @@ export class TriviaGameManager {
       };
 
       console.log(
-        `[trivia] Lobby dibuat oleh "${hostNickname}" (Kategori: ${settings.categoryId}, ${questions.length} lagu). Host default: MC / Layar Ruangan.`
+        `[trivia] Lobby created by "${hostNickname}" (Category: ${settings.categoryId}, ${questions.length} songs). Host default: MC / Room Screen.`
       );
 
       this.broadcast("lobbyCreated");
@@ -190,7 +190,7 @@ export class TriviaGameManager {
   }
 
   /**
-   * Mengatur apakah Host ikut bermain sebagai peserta tebak lagu
+   * Toggle whether Host participates as a trivia player
    */
   public setHostPlaying(clientId: string, isPlaying: boolean) {
     if (clientId !== this.state.hostClientId) return;
@@ -206,17 +206,17 @@ export class TriviaGameManager {
         hasAnswered: false,
         joinedAt: Date.now(),
       };
-      console.log(`[trivia] Host "${this.state.hostNickname}" ikut bermain sebagai peserta.`);
+      console.log(`[trivia] Host "${this.state.hostNickname}" joined as a player.`);
     } else {
       delete this.state.players[clientId];
-      console.log(`[trivia] Host "${this.state.hostNickname}" beralih ke mode Spectator/MC.`);
+      console.log(`[trivia] Host "${this.state.hostNickname}" switched to MC / Spectator mode.`);
     }
 
     this.broadcast("stateSync", this.getState());
   }
 
   /**
-   * Pemain bergabung ke dalam lobby tebak lagu, atau pulihkan sesi saat reconnect/late-join
+   * Player joins the trivia lobby or restores session on reconnect/late-join
    */
   public joinLobby(
     clientId: string,
@@ -224,7 +224,7 @@ export class TriviaGameManager {
     role: MemberRole
   ): { success: boolean; message?: string } {
     if (!this.isGameActive()) {
-      return { success: false, message: "Tidak ada lobby tebak lagu yang aktif." };
+      return { success: false, message: "There is no active Guess the Song lobby." };
     }
 
     const isHost = clientId === this.state.hostClientId;
@@ -602,7 +602,7 @@ export class TriviaGameManager {
       this.state.audioIssueReports = [];
     }
     const displayName =
-      nickname?.trim() || this.state.players[clientId]?.nickname || "Pemain";
+      nickname?.trim() || this.state.players[clientId]?.nickname || "Player";
     const existing = this.state.audioIssueReports.find((r) => r.playerId === clientId);
     if (existing) {
       existing.timestamp = Date.now();
@@ -613,7 +613,7 @@ export class TriviaGameManager {
         timestamp: Date.now(),
       });
       queueStore.toast(
-        `🔇 ${displayName} melaporkan musik tidak terdengar! Host bisa tekan Skip Lagu.`,
+        `🔇 ${displayName} reported no audio! Host can press Skip Audio.`,
         "warning"
       );
     }
@@ -625,7 +625,7 @@ export class TriviaGameManager {
     if (!isAdmin && requesterId !== this.state.hostClientId) return false;
 
     queueStore.toast(
-      "⏭️ Host melewati soal karena kendala musik.",
+      "⏭️ Host skipped this question due to an audio issue.",
       "info"
     );
     this.endRound();

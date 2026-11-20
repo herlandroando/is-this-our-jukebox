@@ -120,7 +120,7 @@ const displayArtist = computed(() => {
         class="star-btn"
         :class="{ active: isFavorite(track.id) }"
         :title="isFavorite(track.id) ? 'Remove from Favorites' : 'Save to Favorites'"
-        :aria-label="isFavorite(track.id) ? 'Hapus dari lagu favorit' : 'Simpan ke lagu favorit'"
+        :aria-label="isFavorite(track.id) ? 'Remove from favorites' : 'Save to favorites'"
         @click="toggleFavorite(track)"
       >
         <UiIcon v-if="isFavorite(track.id)" name="star-filled" :size="14" />
@@ -131,7 +131,7 @@ const displayArtist = computed(() => {
         class="vote-btn"
         :class="{ voted: hasVoted }"
         :title="votersTooltip"
-        :aria-label="hasVoted ? 'Batalkan vote untuk ' + track.title : 'Vote untuk ' + track.title"
+        :aria-label="hasVoted ? 'Remove vote for ' + track.title : 'Vote for ' + track.title"
         @click="toggleVote"
       >
         <UiIcon name="arrow-up" :size="13" class="vote-icon" />
@@ -142,7 +142,7 @@ const displayArtist = computed(() => {
         v-if="canRemove"
         class="btn-icon remove-btn"
         title="Remove from queue (Host / DJ)"
-        :aria-label="'Hapus ' + track.title + ' dari antrean'"
+        :aria-label="'Remove ' + track.title + ' from queue'"
         @click="emit('removeTrack', track.queueId)"
       >
         <UiIcon name="trash-2" :size="13" />
@@ -157,22 +157,23 @@ const displayArtist = computed(() => {
   align-items: center;
   gap: 0.9rem;
   padding: 0.75rem 0.95rem;
-  border-radius: var(--radius-md);
-  background: rgba(14, 17, 26, 0.65);
-  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: #11141d;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 3px 3px 0px #000000;
   transition: transform var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .queue-card:hover {
-  background: rgba(22, 26, 38, 0.85);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: #171b26;
+  border-color: rgba(255, 255, 255, 0.35);
   transform: translateY(-1px);
 }
 
 .queue-card.is-playing {
-  border-color: var(--border-focus);
-  background: rgba(99, 102, 241, 0.08);
-  box-shadow: 0 0 24px -6px rgba(99, 102, 241, 0.3);
+  border-color: #d4ff00;
+  background: rgba(212, 255, 0, 0.06);
+  box-shadow: 4px 4px 0px #000000;
 }
 
 .thumb-wrapper {
@@ -180,10 +181,10 @@ const displayArtist = computed(() => {
   width: 48px;
   height: 48px;
   flex-shrink: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   overflow: hidden;
-  background: #000;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: #090b10;
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .thumb {
@@ -230,7 +231,7 @@ const displayArtist = computed(() => {
 
 .track-title {
   font-size: 0.9rem;
-  font-weight: 600;
+  font-weight: 700;
   color: #fff;
   white-space: nowrap;
   overflow: hidden;
@@ -240,10 +241,11 @@ const displayArtist = computed(() => {
 
 .track-artist {
   font-size: 0.78rem;
-  color: var(--text-secondary);
+  color: #00f0ff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
 }
 
 .meta-row {
@@ -257,9 +259,9 @@ const displayArtist = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.12rem 0.5rem;
+  padding: 0.12rem 0.45rem;
   font-size: 0.68rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .requester-name {
@@ -279,11 +281,11 @@ const displayArtist = computed(() => {
   align-items: center;
   gap: 0.2rem;
   font-size: 0.65rem;
-  font-weight: 600;
-  color: var(--color-warning);
-  background: rgba(245, 158, 11, 0.12);
-  border: 1px solid rgba(245, 158, 11, 0.25);
-  border-radius: var(--radius-full);
+  font-weight: 700;
+  color: #ffb800;
+  background: rgba(255, 184, 0, 0.15);
+  border: 1px solid rgba(255, 184, 0, 0.35);
+  border-radius: 4px;
   padding: 0.08rem 0.4rem;
 }
 
@@ -293,17 +295,17 @@ const displayArtist = computed(() => {
   gap: 0.2rem;
   font-size: 0.65rem;
   font-weight: 700;
-  color: #c084fc;
-  background: rgba(139, 92, 246, 0.15);
-  border: 1px solid rgba(139, 92, 246, 0.3);
-  border-radius: var(--radius-full);
+  color: #00f0ff;
+  background: rgba(0, 240, 255, 0.15);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  border-radius: 4px;
   padding: 0.08rem 0.4rem;
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
   flex-shrink: 0;
 }
 
@@ -314,18 +316,17 @@ const displayArtist = computed(() => {
   justify-content: center;
   width: 46px;
   height: 46px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: #161a25;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
   transition: transform var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
   padding: 0.15rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .vote-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.18);
+    background: #1e2433;
+    border-color: #d4ff00;
     transform: translateY(-1px);
   }
 }
@@ -335,39 +336,39 @@ const displayArtist = computed(() => {
 }
 
 .vote-icon {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.15s ease;
 }
 
 .vote-count {
   font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--text-secondary);
+  font-weight: 800;
+  color: var(--text-primary);
   line-height: 1;
 }
 
 .vote-btn.voted {
-  background: rgba(99, 102, 241, 0.2);
-  border-color: rgba(99, 102, 241, 0.5);
-  box-shadow: 0 0 16px -2px var(--accent-glow);
+  background: #d4ff00;
+  border-color: #ffffff;
+  box-shadow: 2px 2px 0px #000000;
 }
 
 .vote-btn.voted .vote-icon {
-  color: #818cf8;
+  color: #090b10;
   transform: translateY(-2px);
 }
 
 .vote-btn.voted .vote-count {
-  color: #c7d2fe;
+  color: #090b10;
 }
 
 .star-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
+  background: #161a25;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -376,9 +377,9 @@ const displayArtist = computed(() => {
 
 @media (hover: hover) and (pointer: fine) {
   .star-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fbbf24;
-    transform: scale(1.08);
+    background: #1e2433;
+    color: #ffb800;
+    border-color: rgba(255, 184, 0, 0.5);
   }
 }
 
@@ -387,19 +388,18 @@ const displayArtist = computed(() => {
 }
 
 .star-btn.active {
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.15);
-  border-color: rgba(251, 191, 36, 0.35);
-  box-shadow: 0 0 12px -2px rgba(251, 191, 36, 0.3);
+  color: #090b10;
+  background: #ffb800;
+  border-color: #ffffff;
 }
 
 .remove-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
+  background: #161a25;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -408,10 +408,9 @@ const displayArtist = computed(() => {
 
 @media (hover: hover) and (pointer: fine) {
   .remove-btn:hover {
-    color: var(--color-error);
-    background: rgba(244, 63, 94, 0.15);
-    border-color: rgba(244, 63, 94, 0.3);
-    transform: scale(1.05);
+    color: #ffffff;
+    background: #ff3366;
+    border-color: #ffffff;
   }
 }
 
@@ -420,7 +419,7 @@ const displayArtist = computed(() => {
 }
 
 .queue-card.has-special-vote {
-  border-color: rgba(139, 92, 246, 0.3);
-  background: linear-gradient(90deg, rgba(139, 92, 246, 0.08) 0%, rgba(14, 17, 26, 0.7) 100%);
+  border-color: rgba(0, 240, 255, 0.45);
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.08) 0%, #11141d 100%);
 }
 </style>

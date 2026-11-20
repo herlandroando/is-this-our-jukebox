@@ -1,10 +1,12 @@
 import type { ServerWebSocket } from "bun";
 import { randomUUID } from "node:crypto";
-import type { ClientMessage, MemberRole, ServerMessage, ServerState } from "../types.ts";
+import type { ClientMessage, MemberRole, ServerMessage, ServerState, ChatMessage } from "../types.ts";
 import { queueStore } from "../queue/store.ts";
 import { verifyAdminToken } from "../adminToken.ts";
 import { triviaGameManager } from "../trivia/gameManager.ts";
 import { lyricBombGameManager } from "../lyricbomb/gameManager.ts";
+import { beatSprinterGameManager } from "../beatsprinter/gameManager.ts";
+import { jukeboxDb } from "../db.ts";
 
 export interface WsUserData {
   id: string;
@@ -40,7 +42,38 @@ export class JukeboxWsHub {
   private sockets = new Set<ServerWebSocket<WsUserData>>();
   private clientSockets = new Map<string, ServerWebSocket<WsUserData>>();
   private lastShoutoutTimes = new Map<string, number>();
+  private lastChatTimes = new Map<string, number>();
   private emojiCombos = new Map<string, EmojiComboState>();
+  private lastPlayedTrackId: string | null = null;
+
+  public logActivity(payload: {
+    category: "chat" | "song" | "game" | "system";
+    type: string;
+    text: string;
+    metadata?: Record<string, any>;
+    sender?: {
+      clientId?: string;
+      nickname?: string;
+      role?: MemberRole;
+    };
+  }): ChatMessage {
+    const msg = jukeboxDb.saveChatMessage({
+      clientId: payload.sender?.clientId,
+      nickname: payload.sender?.nickname || "Jukebox System 🤖",
+      role: payload.sender?.role || "member",
+      category: payload.category,
+      type: payload.type,
+      text: payload.text,
+      metadata: payload.metadata,
+    });
+
+    this.broadcast({
+      type: "chat:new",
+      message: msg,
+    });
+
+    return msg;
+  }
 
   constructor() {
     // Listen to queue store state changes and broadcast to all
@@ -49,6 +82,25 @@ export class JukeboxWsHub {
         type: "stateSync",
         state,
       });
+
+      if (state.nowPlaying && state.nowPlaying.id !== this.lastPlayedTrackId) {
+        this.lastPlayedTrackId = state.nowPlaying.id;
+        this.logActivity({
+          category: "song",
+          type: "track_playing",
+          text: `▶️ Now playing "${state.nowPlaying.title}" by ${state.nowPlaying.artist}`,
+          metadata: {
+            id: state.nowPlaying.id,
+            title: state.nowPlaying.title,
+            artist: state.nowPlaying.artist,
+            thumbnail: state.nowPlaying.thumbnail,
+            duration: state.nowPlaying.duration,
+            requestedBy: state.nowPlaying.requestedBy,
+          },
+        });
+      } else if (!state.nowPlaying) {
+        this.lastPlayedTrackId = null;
+      }
     });
 
     // Listen to toasts and broadcast
@@ -75,6 +127,12 @@ export class JukeboxWsHub {
           hostNickname: state.hostNickname,
           categoryId: state.settings.categoryId,
         });
+        this.logActivity({
+          category: "game",
+          type: "trivia_lobby",
+          text: `🧩 ${state.hostNickname || "Host"} opened a Guess the Song match!`,
+          metadata: { categoryId: state.settings.categoryId },
+        });
       } else if (eventType === "roundStart") {
         this.broadcast({
           type: "trivia:roundStart",
@@ -100,6 +158,15 @@ export class JukeboxWsHub {
           type: "trivia:gameOver",
           podium: payload.podium,
         });
+        if (payload?.podium && payload.podium.length > 0) {
+          const winner = payload.podium[0];
+          this.logActivity({
+            category: "game",
+            type: "trivia_win",
+            text: `🏆 ${winner.nickname} won Guess the Song with ${winner.score.toLocaleString()} pts!`,
+            metadata: { winner: winner.nickname, score: winner.score, podium: payload.podium },
+          });
+        }
       } else if (eventType === "gameClosed") {
         this.broadcast({
           type: "trivia:closed",
@@ -119,6 +186,26 @@ export class JukeboxWsHub {
           type: "lyricbomb:lobbyCreated",
           hostId: payload.hostId,
         });
+        this.logActivity({
+          category: "game",
+          type: "lyricbomb_lobby",
+          text: `💣 A Lyric Bomb match just opened! Get ready to defuse the lyrics!`,
+          metadata: { hostId: payload.hostId },
+        });
+      } else if (eventType === "bombExploded" && payload) {
+        this.logActivity({
+          category: "game",
+          type: "lyricbomb_explode",
+          text: `💥 The bomb went off on ${payload.nickname || "Player"}! Lost 1 heart!`,
+          metadata: payload,
+        });
+      } else if (eventType === "gameOver" && payload?.winner) {
+        this.logActivity({
+          category: "game",
+          type: "lyricbomb_win",
+          text: `🏆 ${payload.winner.nickname} survived and won Lyric Bomb!`,
+          metadata: { winner: payload.winner.nickname },
+        });
       } else if (eventType === "wordTapWrong" && payload) {
         this.broadcast({
           type: "lyricbomb:wordTapWrong",
@@ -135,6 +222,39 @@ export class JukeboxWsHub {
 
       this.broadcast({
         type: "lyricbomb:stateSync",
+        state,
+      });
+    });
+
+    // Listen to Beat Sprinter Game events and broadcast
+    beatSprinterGameManager.subscribe((state, eventType, payload) => {
+      if (eventType === "lobbyCreated") {
+        this.broadcast({
+          type: "beatsprinter:lobbyCreated",
+          hostId: payload.hostId,
+        });
+        this.logActivity({
+          category: "game",
+          type: "beatsprinter_lobby",
+          text: `🏎️ A Beat Sprinter tournament just opened! Get ready to race!`,
+          metadata: { hostId: payload.hostId },
+        });
+      } else if (eventType === "tournamentOver" && payload?.podium && payload.podium.length > 0) {
+        const champ = payload.podium[0];
+        this.logActivity({
+          category: "game",
+          type: "beatsprinter_win",
+          text: `🏁 ${champ.nickname} won the Beat Sprinter Grand Prix!`,
+          metadata: { winner: champ.nickname, points: champ.points },
+        });
+      } else if (eventType === "closed") {
+        this.broadcast({
+          type: "beatsprinter:closed",
+        });
+      }
+
+      this.broadcast({
+        type: "beatsprinter:stateSync",
         state,
       });
     });
@@ -200,6 +320,17 @@ export class JukeboxWsHub {
         })
       );
     }
+
+    // 7. Send current Beat Sprinter Game state if active
+    const bsState = beatSprinterGameManager.getState();
+    if (bsState.status !== "idle") {
+      ws.send(
+        JSON.stringify({
+          type: "beatsprinter:stateSync",
+          state: bsState,
+        })
+      );
+    }
   }
 
   public handleClose(ws: ServerWebSocket<WsUserData>) {
@@ -211,8 +342,10 @@ export class JukeboxWsHub {
     if (this.clientSockets.get(clientId) === ws) {
       this.clientSockets.delete(clientId);
       this.lastShoutoutTimes.delete(clientId);
+      this.lastChatTimes.delete(clientId);
       triviaGameManager.leaveLobby(clientId, false);
       lyricBombGameManager.leaveLobby(clientId, false);
+      beatSprinterGameManager.leave(clientId);
       queueStore.removeMember(clientId, this.clientSockets.size);
     } else {
       queueStore.setActiveListeners(this.clientSockets.size);
@@ -313,6 +446,15 @@ export class JukeboxWsHub {
 
         queueStore.updateMemberRole(msg.targetClientId, msg.role);
         queueStore.toast(`Role updated to ${msg.role.toUpperCase()}`, "info");
+
+        const targetMember = queueStore.getMember(msg.targetClientId);
+        this.logActivity({
+          category: "system",
+          type: "role_changed",
+          text: `👑 ${ws.data.nickname} menetapkan role ${targetMember?.nickname || "Member"} sebagai ${msg.role.toUpperCase()}`,
+          metadata: { targetClientId: msg.targetClientId, role: msg.role },
+          sender: { clientId, nickname: ws.data.nickname, role: ws.data.role },
+        });
         break;
       }
 
@@ -352,6 +494,13 @@ export class JukeboxWsHub {
             })
           );
           queueStore.toast(`👑 ${ws.data.nickname} unlocked Host Access!`, "success");
+          this.logActivity({
+            category: "system",
+            type: "role_claimed",
+            text: `👑 ${ws.data.nickname} membuka Hak Akses Host DJ!`,
+            metadata: { role: "host" },
+            sender: { clientId, nickname: ws.data.nickname, role: "host" },
+          });
           break;
         }
 
@@ -367,6 +516,13 @@ export class JukeboxWsHub {
             })
           );
           queueStore.toast(`🎧 ${ws.data.nickname} unlocked DJ Controls!`, "success");
+          this.logActivity({
+            category: "system",
+            type: "role_claimed",
+            text: `🎧 ${ws.data.nickname} membuka Kontrol DJ Room!`,
+            metadata: { role: "dj" },
+            sender: { clientId, nickname: ws.data.nickname, role: "dj" },
+          });
         } else {
           queueStore.recordPasscodeAttempt(clientKey, false);
           const updatedLimit = queueStore.checkPasscodeRateLimit(clientKey);
@@ -401,11 +557,50 @@ export class JukeboxWsHub {
 
       case "requestTrack": {
         await queueStore.addTrack(msg.track, clientId, msg.nickname || ws.data.nickname, ws.data.role);
+        const reqName = msg.nickname || ws.data.nickname || "Anonymous";
+        const trackTitle = msg.track?.title || "Lagu";
+        const trackArtist = msg.track?.artist || "";
+        this.logActivity({
+          category: "song",
+          type: "track_requested",
+          text: `🎵 ${reqName} me-request "${trackTitle}" ${trackArtist ? `oleh ${trackArtist}` : ""}`,
+          metadata: {
+            title: trackTitle,
+            artist: trackArtist,
+            thumbnail: msg.track?.thumbnail,
+            id: msg.track?.id,
+          },
+          sender: {
+            clientId,
+            nickname: reqName,
+            role: ws.data.role,
+          },
+        });
         break;
       }
 
       case "upvoteTrack": {
+        const track = queueStore.getState().queue.find((t) => t.queueId === msg.queueId);
         queueStore.upvote(msg.queueId, clientId, ws.data.nickname, ws.data.role);
+        if (track) {
+          const voterName = ws.data.nickname || "Anonymous";
+          this.logActivity({
+            category: "song",
+            type: "track_upvoted",
+            text: `⚡ ${voterName} upvoted "${track.title}"`,
+            metadata: {
+              queueId: msg.queueId,
+              title: track.title,
+              artist: track.artist,
+              thumbnail: track.thumbnail,
+            },
+            sender: {
+              clientId,
+              nickname: voterName,
+              role: ws.data.role,
+            },
+          });
+        }
         break;
       }
 
@@ -457,6 +652,24 @@ export class JukeboxWsHub {
 
       case "skip": {
         if (canControlPlayback(ws, msg.token)) {
+          const current = queueStore.getState().nowPlaying;
+          const skipperName = ws.data.nickname || (ws.data.isAdmin ? "Host DJ 🎧" : "DJ");
+          if (current) {
+            this.logActivity({
+              category: "song",
+              type: "track_skipped",
+              text: `⏭️ ${skipperName} skipped "${current.title}"`,
+              metadata: {
+                title: current.title,
+                artist: current.artist,
+              },
+              sender: {
+                clientId,
+                nickname: skipperName,
+                role: ws.data.role,
+              },
+            });
+          }
           await queueStore.nextTrack();
         }
         break;
@@ -617,6 +830,15 @@ export class JukeboxWsHub {
           isClimax,
           timestamp: now,
         });
+
+        if (isMilestone && currentCombo >= 20) {
+          this.logActivity({
+            category: "system",
+            type: "combo_milestone",
+            text: `🔥 The room hit a ${currentCombo}x ${emoji} combo!`,
+            metadata: { emoji, combo: currentCombo, contributorsCount },
+          });
+        }
         break;
       }
 
@@ -630,7 +852,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Tunggu sebentar sebelum kirim shoutout lagi ya! ⏳",
+              message: "Hang on a sec before sending another shoutout! ⏳",
               toastType: "warning",
             })
           );
@@ -638,14 +860,57 @@ export class JukeboxWsHub {
         }
 
         this.lastShoutoutTimes.set(ws.data.id, now);
+        const senderName = ws.data.nickname || (ws.data.isAdmin ? "Host DJ 🎧" : "Anonymous");
         this.broadcast({
           type: "shoutoutBroadcast",
           id: randomUUID(),
           clientId: ws.data.id,
-          nickname: ws.data.nickname || (ws.data.isAdmin ? "Host DJ 🎧" : "Anonymous"),
+          nickname: senderName,
           role: ws.data.role,
           text,
           timestamp: now,
+        });
+
+        this.logActivity({
+          category: "chat",
+          type: "shoutout",
+          text,
+          sender: {
+            clientId: ws.data.id,
+            nickname: senderName,
+            role: ws.data.role,
+          },
+        });
+        break;
+      }
+
+      case "chat:send": {
+        const text = (msg.text || "").trim().slice(0, 200);
+        if (!text) break;
+
+        const now = Date.now();
+        const lastTime = this.lastChatTimes.get(ws.data.id) || 0;
+        if (now - lastTime < 500) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Slow down a bit—wait a moment before sending again! ⏳",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+
+        this.lastChatTimes.set(ws.data.id, now);
+        this.logActivity({
+          category: "chat",
+          type: "chat",
+          text,
+          sender: {
+            clientId: ws.data.id,
+            nickname: ws.data.nickname || (ws.data.isAdmin ? "Host DJ 🎧" : "Anonymous"),
+            role: ws.data.role,
+          },
         });
         break;
       }
@@ -656,7 +921,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat membuat sesi Tebak Lagu!",
+              message: "Only the Host or a DJ can start a Song Trivia session!",
               toastType: "error",
             })
           );
@@ -704,7 +969,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat mengubah status bermain!",
+              message: "Only the Host or a DJ can change play participation!",
               toastType: "error",
             })
           );
@@ -719,7 +984,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat memulai game!",
+              message: "Only the Host or a DJ can start the game!",
               toastType: "error",
             })
           );
@@ -754,7 +1019,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host yang dapat melewati soal!",
+              message: "Only the Host or a DJ can skip questions!",
               toastType: "error",
             })
           );
@@ -769,7 +1034,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat menutup game!",
+              message: "Only the Host or a DJ can close the game!",
               toastType: "error",
             })
           );
@@ -785,7 +1050,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat membuat game Lyric Bomb!",
+              message: "Only the Host or a DJ can create a Lyric Bomb game!",
               toastType: "error",
             })
           );
@@ -815,7 +1080,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat mengubah mode bermain Host!",
+              message: "Only the Host or a DJ can toggle Host participation!",
               toastType: "error",
             })
           );
@@ -840,7 +1105,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat mengatur durasi bom awal!",
+              message: "Only the Host or a DJ can set the starting bomb timer!",
               toastType: "error",
             })
           );
@@ -857,7 +1122,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat memulai game!",
+              message: "Only the Host or a DJ can start the game!",
               toastType: "error",
             })
           );
@@ -947,7 +1212,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host yang dapat melewati (skip) lagu!",
+              message: "Only the Host or a DJ can skip the current song!",
               toastType: "error",
             })
           );
@@ -971,7 +1236,7 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat mengulang game!",
+              message: "Only the Host or a DJ can restart the game!",
               toastType: "error",
             })
           );
@@ -986,13 +1251,178 @@ export class JukeboxWsHub {
           ws.send(
             JSON.stringify({
               type: "toast",
-              message: "Hanya Host atau DJ yang dapat menutup game!",
+              message: "Only the Host or a DJ can close the game!",
               toastType: "error",
             })
           );
           break;
         }
         lyricBombGameManager.closeGame();
+        break;
+      }
+
+      // --- Beat Sprinter Game Cases ---
+      case "beatsprinter:create": {
+        if (!canControlPlayback(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or a DJ can open Beat Sprinter!",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        beatSprinterGameManager.createLobby(ws.data.id, ws.data.nickname);
+        break;
+      }
+
+      case "beatsprinter:join": {
+        beatSprinterGameManager.join(ws.data.id, ws.data.nickname);
+        break;
+      }
+
+      case "beatsprinter:leave": {
+        beatSprinterGameManager.leave(ws.data.id);
+        break;
+      }
+
+      case "beatsprinter:ready": {
+        beatSprinterGameManager.setReady(ws.data.id, msg.isReady);
+        break;
+      }
+
+      case "beatsprinter:setHostPlaying": {
+        if (!canControlPlayback(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or a DJ can toggle Host participation!",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        beatSprinterGameManager.setHostPlaying(msg.isPlaying);
+        break;
+      }
+
+      case "beatsprinter:setTotalRaces": {
+        if (!canControlPlayback(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or a DJ can set the race count!",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        beatSprinterGameManager.setTotalRaces(msg.totalRaces);
+        break;
+      }
+
+      case "beatsprinter:setAudioMode": {
+        beatSprinterGameManager.setAudioMode(ws.data.id, msg.mode);
+        break;
+      }
+
+      case "beatsprinter:start": {
+        if (!canControlPlayback(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or a DJ can start the tournament!",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        beatSprinterGameManager.startTournament();
+        break;
+      }
+
+      case "beatsprinter:selectSong": {
+        await beatSprinterGameManager.selectSong(msg.song);
+        break;
+      }
+
+      case "beatsprinter:randomSong": {
+        await beatSprinterGameManager.randomSong();
+        break;
+      }
+
+      case "beatsprinter:audioReady": {
+        beatSprinterGameManager.audioReady(ws.data.id);
+        break;
+      }
+
+      case "beatsprinter:gateResult": {
+        beatSprinterGameManager.handleGateResult(ws.data.id, msg.submission);
+        break;
+      }
+
+      case "beatsprinter:reportAudioIssue": {
+        beatSprinterGameManager.reportAudioIssue(ws.data.id, ws.data.nickname);
+        break;
+      }
+
+      case "beatsprinter:skipSong": {
+        const res = beatSprinterGameManager.skipCurrentSong(ws.data.id, ws.data.isAdmin);
+        if (!res.success && res.error) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: res.error,
+              toastType: "warning",
+            })
+          );
+        }
+        break;
+      }
+
+      case "beatsprinter:nextRace": {
+        if (!canControlPlayback(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or a DJ can advance to the next race!",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        beatSprinterGameManager.nextRace();
+        break;
+      }
+
+      case "beatsprinter:rematch": {
+        if (!canControlPlayback(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or a DJ can start a rematch!",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        beatSprinterGameManager.rematch();
+        break;
+      }
+
+      case "beatsprinter:close": {
+        if (!canControlPlayback(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or a DJ can close the game!",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        beatSprinterGameManager.close();
         break;
       }
     }

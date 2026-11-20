@@ -44,11 +44,11 @@ const isPublic = computed(() => selectedMode.value === "public" && !!props.publi
 const badgeText = computed(() => {
   if (isPublic.value) {
     if (props.tunnelMode === "quick" || props.publicUrl?.includes("trycloudflare.com")) {
-      return "⚡ QUICK TUNNEL";
+      return "QUICK TUNNEL";
     }
-    return "🌐 CUSTOM DOMAIN";
+    return "CUSTOM DOMAIN";
   }
-  return "🏢 LAN MOBILE";
+  return "LAN MOBILE";
 });
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -90,94 +90,81 @@ function copyUrl() {
 </script>
 
 <template>
-  <div
-    class="p5-qr-card relative bg-[#0b0b14] border-2 border-white p-3.5 sm:p-4 flex items-center gap-3.5 shadow-[6px_6px_0px_#000000] select-none overflow-hidden"
-    style="transform: skewX(-2deg);"
-  >
-    <!-- Red Accent Corner Slash -->
-    <div class="pointer-events-none absolute -top-6 -right-6 w-16 h-16 bg-[#e60012] rotate-45 opacity-90"></div>
-
+  <div class="zz-qr-card relative bg-[#11141d] border-2 border-white/18 rounded-xl p-3.5 sm:p-4 flex items-center gap-3.5 shadow-[4px_4px_0px_#000000] select-none overflow-hidden">
     <!-- High-Contrast QR Frame -->
-    <div
-      class="relative shrink-0 bg-black border-2 border-white p-1.5 flex items-center justify-center shadow-[3px_3px_0px_#e60012]"
-      style="transform: skewX(2deg);"
-    >
+    <div class="relative shrink-0 bg-[#090b10] border-2 border-[#d4ff00] rounded-lg p-1.5 flex items-center justify-center shadow-[2px_2px_0px_#000]">
       <canvas ref="canvasRef"></canvas>
     </div>
 
     <!-- Info & Controls -->
-    <div class="flex-1 min-w-0 flex flex-col gap-1.5" style="transform: skewX(2deg);">
+    <div class="flex-1 min-w-0 flex flex-col gap-1.5">
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-1.5">
-          <span class="w-2 h-2 bg-[#e60012] rotate-45"></span>
-          <h4 class="text-xs sm:text-sm font-black italic uppercase tracking-wider text-white">
-            CONNECT COWORKERS // QR
+          <span class="w-2 h-2 rounded-full bg-[#d4ff00]"></span>
+          <h4 class="font-display text-xs sm:text-sm font-bold uppercase tracking-wider text-white">
+            JOIN VIA QR CODE
           </h4>
         </div>
 
         <span
-          class="px-2 py-0.5 border text-[9px] font-mono font-black uppercase tracking-wider shadow-[2px_2px_0px_#000]"
+          class="px-2 py-0.5 rounded border text-[9px] font-mono font-bold uppercase tracking-wider"
           :class="
             isPublic
-              ? 'bg-[#10b981] text-black border-white'
-              : 'bg-[#00e5ff] text-black border-black'
+              ? 'bg-[#10b981] text-[#090b10] border-white'
+              : 'bg-[#00f0ff] text-[#090b10] border-[#090b10]'
           "
-          style="transform: skewX(-10deg);"
         >
           {{ badgeText }}
         </span>
       </div>
 
-      <!-- Mode Switcher (Visible when public tunnel is active alongside LAN) -->
+      <!-- Mode Switcher -->
       <div v-if="publicUrl && lanUrl" class="flex items-center gap-1.5 my-0.5">
         <button
           type="button"
-          class="flex-1 py-1 px-2 border text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
+          class="flex-1 py-1 px-2 rounded-md border font-display text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer active:scale-95"
           :class="
             selectedMode === 'lan'
-              ? 'bg-[#e60012] text-white border-white shadow-[2px_2px_0px_#000]'
-              : 'bg-black text-slate-400 border-white/30 hover:text-white'
+              ? 'bg-[#d4ff00] text-[#090b10] border-white'
+              : 'bg-[#161a25] text-[#9ba3b8] border-white/15 hover:text-white'
           "
-          style="transform: skewX(-10deg);"
           @click="setMode('lan')"
         >
-          🏢 LAN WI-FI
+          LAN WI-FI
         </button>
         <button
           type="button"
-          class="flex-1 py-1 px-2 border text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
+          class="flex-1 py-1 px-2 rounded-md border font-display text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer active:scale-95"
           :class="
             selectedMode === 'public'
-              ? 'bg-[#00e5ff] text-black border-white shadow-[2px_2px_0px_#000]'
-              : 'bg-black text-slate-400 border-white/30 hover:text-white'
+              ? 'bg-[#00f0ff] text-[#090b10] border-white'
+              : 'bg-[#161a25] text-[#9ba3b8] border-white/15 hover:text-white'
           "
-          style="transform: skewX(-10deg);"
           @click="setMode('public')"
         >
-          🌐 PUBLIC TUNNEL
+          PUBLIC TUNNEL
         </button>
       </div>
 
-      <p v-else class="text-[11px] font-medium text-slate-300 leading-tight">
-        Scan QR untuk request lagu, voting, dan ikut minigame dari HP/laptop.
+      <p v-else class="text-[11px] font-medium text-[#9ba3b8] leading-tight">
+        Scan the QR code to request songs, vote, and join minigames from your phone or laptop.
       </p>
 
       <!-- URL Copy Bar -->
       <div
-        class="mt-0.5 bg-black border border-white/40 hover:border-[#00e5ff] px-2.5 py-1 flex items-center justify-between gap-2 cursor-pointer transition-colors group"
-        style="transform: skewX(-6deg);"
+        class="mt-0.5 bg-[#090b10] border border-white/20 hover:border-[#d4ff00] rounded-lg px-2.5 py-1 flex items-center justify-between gap-2 cursor-pointer transition-colors group"
         @click="copyUrl"
       >
-        <span class="text-[11px] font-mono font-bold text-[#00e5ff] truncate select-all">
+        <span class="text-[11px] font-mono font-semibold text-[#00f0ff] truncate select-all">
           {{ activeUrl }}
         </span>
         <button
           type="button"
-          class="px-2 py-0.5 border text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 transition-all cursor-pointer"
+          class="px-2 py-0.5 rounded border text-[10px] font-display font-bold uppercase tracking-wider flex items-center gap-1 shrink-0 transition-all cursor-pointer"
           :class="
             copied
-              ? 'bg-[#10b981] text-black border-white'
-              : 'bg-[#e60012] group-hover:bg-white text-white group-hover:text-black border-white'
+              ? 'bg-[#10b981] text-[#090b10] border-white'
+              : 'bg-[#d4ff00] group-hover:bg-white text-[#090b10] border-white'
           "
         >
           <UiIcon v-if="copied" name="check" :size="11" :strokeWidth="2.5" />

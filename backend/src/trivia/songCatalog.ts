@@ -15,7 +15,7 @@ export function getAvailableCategories(): TriviaCategory[] {
         name: p.name,
         description: p.description,
         icon: p.icon,
-        popularArtists: p.type === "dynamic" ? ["Lagu Ruangan"] : ["Koleksi Playlist"],
+        popularArtists: p.type === "dynamic" ? ["Room Tracks"] : ["Playlist Collection"],
       }));
     }
   } catch {}
@@ -24,15 +24,15 @@ export function getAvailableCategories(): TriviaCategory[] {
   return [
     {
       id: "room-vibe",
-      name: "Antrean & Vibe Ruangan 🎧",
-      description: "Ditebak dari lagu antrean sekarang & rekomendasi Auto DJ terkait!",
+      name: "Room Queue & Vibe 🎧",
+      description: "Built from your current queue and related Auto DJ picks!",
       icon: "radio",
-      popularArtists: ["Lagu Antrean & Terkait"],
+      popularArtists: ["Queue & Related"],
     },
     {
       id: "anime-jp",
-      name: "Anime OST & J-Pop Trending 🌸",
-      description: "Opening anime ikonik & J-Pop trending (YOASOBI, Yorushika, Creepy Nuts, dll).",
+      name: "Anime OST & J-Pop 🌸",
+      description: "Iconic anime openings & trending J-Pop (YOASOBI, Yorushika, Creepy Nuts).",
       icon: "tv",
       popularArtists: ["YOASOBI", "Yorushika", "Creepy Nuts", "Akasaki"],
     },
@@ -356,11 +356,11 @@ export async function generateTriviaQuestions(
       } catch {}
     }
 
-    // 4. Fallback absolut jika benar-benar kurang
+    // 4. Last-resort fallback if there still aren't enough decoys
     let fallbackCounter = 1;
     while (uniqueDecoys.length < 3) {
       uniqueDecoys.push({
-        title: `Pilihan Lagu ${fallbackCounter++}`,
+        title: `Track Option ${fallbackCounter++}`,
         artist: song.artist,
       });
     }

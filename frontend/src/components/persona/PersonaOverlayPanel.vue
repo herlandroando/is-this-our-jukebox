@@ -8,13 +8,19 @@ const props = withDefaults(
     subtitle?: string;
     icon?: IconName;
     badge?: string | number;
-    color?: "red" | "cyan" | "purple";
+    color?: "red" | "cyan" | "purple" | "lime";
+    closeLabel?: string;
+    hideClose?: boolean;
+    closeOnEsc?: boolean;
   }>(),
   {
     subtitle: "",
     icon: undefined,
     badge: undefined,
-    color: "red",
+    color: "lime",
+    closeLabel: "TV FOCUS",
+    hideClose: false,
+    closeOnEsc: false,
   }
 );
 
@@ -23,7 +29,7 @@ const emit = defineEmits<{
 }>();
 
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape") {
+  if (props.closeOnEsc && e.key === "Escape") {
     emit("close");
   }
 }
@@ -38,83 +44,75 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="persona-overlay-panel relative w-full h-full flex flex-col min-h-0 select-none">
-    <!-- Persona 5 Slanted Header Bar -->
-    <div class="relative z-20 flex items-center justify-between gap-3 mb-3 shrink-0">
-      <!-- Title Trapezoid Banner -->
-      <div
-        class="relative bg-[#0b0b14] border-2 border-white px-4 py-2 flex items-center gap-3 overflow-hidden shadow-[5px_5px_0px_#000000]"
-        style="transform: skewX(-14deg) rotate(-1.5deg);"
-      >
-        <!-- Accent Notch -->
+  <div class="zz-overlay-panel relative w-full h-full flex flex-col min-h-0 select-none bg-[#11141d] border-2 border-white/18 rounded-xl shadow-[5px_5px_0px_#000000] overflow-hidden">
+    <!-- Tactical Console Header -->
+    <div class="relative z-20 flex items-center justify-between gap-3 px-4 py-3 bg-[#0d1018] border-b border-white/12 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
         <div
-          class="absolute left-0 top-0 bottom-0 w-3"
-          :class="color === 'cyan' ? 'bg-[#00e5ff]' : color === 'purple' ? 'bg-[#d946ef]' : 'bg-[#e60012]'"
-        ></div>
+          class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border"
+          :class="
+            color === 'cyan'
+              ? 'bg-[#00f0ff]/15 text-[#00f0ff] border-[#00f0ff]/40'
+              : color === 'red' || color === 'purple'
+              ? 'bg-[#ff3366]/15 text-[#ff3366] border-[#ff3366]/40'
+              : 'bg-[#d4ff00]/15 text-[#d4ff00] border-[#d4ff00]/40'
+          "
+        >
+          <UiIcon v-if="icon" :name="icon" :size="17" />
+          <UiIcon v-else name="radio" :size="17" />
+        </div>
 
-        <!-- Content -->
-        <div class="relative z-10 flex items-center gap-2 pl-3" style="transform: skewX(14deg) rotate(1.5deg);">
-          <UiIcon v-if="icon" :name="icon" :size="18" class="text-white shrink-0" />
-          <div class="flex flex-col leading-tight">
-            <span class="text-sm sm:text-base font-black italic tracking-wide text-white uppercase">
+        <div class="flex flex-col min-w-0 leading-tight">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-display text-sm sm:text-base font-bold tracking-wide text-white uppercase truncate">
               {{ title }}
             </span>
-            <span v-if="subtitle" class="text-[9px] sm:text-[10px] font-mono tracking-widest uppercase text-slate-400">
-              {{ subtitle }}
+            <span
+              v-if="badge !== undefined"
+              class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-[#161a25] text-[#d4ff00] border border-[#d4ff00]/35 tabular-nums shrink-0"
+            >
+              {{ badge }}
             </span>
           </div>
-
-          <span
-            v-if="badge !== undefined"
-            class="ml-2 px-2 py-0.5 rounded text-xs font-mono font-black bg-white/20 text-white border border-white/30 tabular-nums"
-          >
-            {{ badge }}
+          <span v-if="subtitle" class="text-[10px] font-mono tracking-wider uppercase text-[#9ba3b8] truncate">
+            {{ subtitle }}
           </span>
         </div>
       </div>
 
-      <!-- Persona 5 Controller Prompt: [O BACK] / [ESC] -->
       <button
+        v-if="!hideClose"
         type="button"
-        class="group relative bg-[#e60012] hover:bg-white text-white hover:text-black border-2 border-white px-3 sm:px-4 py-1.5 flex items-center gap-2 font-black text-xs uppercase tracking-wider transition-all duration-150 cursor-pointer active:scale-95 shadow-[4px_4px_0px_#000000]"
-        style="transform: skewX(-14deg) rotate(-1.5deg);"
-        title="Tutup & Kembali ke Panggung Utama (Esc)"
-        aria-label="Tutup & Kembali ke Panggung Utama (Esc)"
+        class="shrink-0 h-8 px-2.5 bg-[#161a25] hover:bg-[#d4ff00] text-[#f4f6fb] hover:text-[#090b10] border border-white/25 hover:border-white rounded-md font-display font-bold text-[11px] uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+        title="Switch to Stage Focus Mode"
+        aria-label="Switch to Stage Focus Mode"
         @click="emit('close')"
       >
-        <span class="flex items-center gap-1.5" style="transform: skewX(14deg) rotate(1.5deg);">
-          <!-- Persona Controller Circle Button "O" -->
-          <span class="w-4 h-4 rounded-full border-2 border-current flex items-center justify-center text-[10px] font-black">
-            O
-          </span>
-          <span>BACK</span>
-          <span class="kbd-badge text-[9px] bg-black text-[#00e5ff] border-white/50 ml-1">ESC</span>
-        </span>
+        <UiIcon name="tv" :size="13" />
+        <span class="hidden sm:inline">{{ closeLabel }}</span>
       </button>
     </div>
 
-    <!-- Slanted Main Content Stage -->
-    <div
-      class="relative z-10 flex-1 min-h-0 bg-[#0c0d16]/95 border-2 border-white p-3 sm:p-5 flex flex-col shadow-[8px_8px_0px_#000000] overflow-hidden"
-    >
+    <!-- Main Content Stage -->
+    <div class="relative z-10 flex-1 min-h-0 p-3 sm:p-4 flex flex-col overflow-hidden">
       <slot />
     </div>
   </div>
 </template>
 
 <style scoped>
-.persona-overlay-panel {
-  animation: p5PanelSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.zz-overlay-panel {
+  animation: zzPanelSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes p5PanelSlideIn {
+@keyframes zzPanelSlideIn {
   from {
     opacity: 0;
-    transform: translateX(18px) skewX(-2deg);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateX(0) skewX(0);
+    transform: translateY(0);
   }
 }
 </style>

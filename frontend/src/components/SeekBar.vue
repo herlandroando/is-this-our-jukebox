@@ -246,10 +246,10 @@ function onKeyDown(e: KeyboardEvent) {
   top: 0;
   left: 0;
   bottom: 0;
-  background: var(--accent-gradient, linear-gradient(135deg, #6366f1, #8b5cf6));
+  background: var(--accent-gradient, linear-gradient(90deg, #d4ff00, #00f0ff));
   border-radius: var(--radius-full);
   pointer-events: none;
-  box-shadow: 0 0 12px -2px rgba(99, 102, 241, 0.6);
+  box-shadow: 0 0 12px -2px rgba(212, 255, 0, 0.55);
   transition: width 0.05s linear;
 }
 
@@ -264,7 +264,7 @@ function onKeyDown(e: KeyboardEvent) {
   height: 13px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 0 3px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 0 3px rgba(212, 255, 0, 0.45);
   transform: translate(-50%, -50%) scale(0);
   pointer-events: none;
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
@@ -279,7 +279,7 @@ function onKeyDown(e: KeyboardEvent) {
 
 .track-thumb.dragging {
   transform: translate(-50%, -50%) scale(1.25);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.8), 0 0 0 5px rgba(99, 102, 241, 0.5);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.8), 0 0 0 5px rgba(212, 255, 0, 0.6);
 }
 
 .hover-tooltip {

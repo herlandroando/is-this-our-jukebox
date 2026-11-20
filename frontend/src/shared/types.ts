@@ -84,6 +84,9 @@ export interface ServerState {
   allowRemoteAudio?: boolean;
   publicUrl?: string | null;
   tunnelMode?: string;
+  triviaState?: TriviaGameState;
+  lyricBombState?: LyricBombState;
+  beatSprinterState?: BeatSprinterState;
 }
 
 export type ClientMessage =
@@ -148,6 +151,28 @@ export type ClientMessage =
   | { type: "lyricbomb:skipSong"; token?: string }
   | { type: "lyricbomb:rematch"; token?: string }
   | { type: "lyricbomb:close"; token?: string }
+  // Beat Sprinter Game
+  | { type: "beatsprinter:create"; token?: string }
+  | { type: "beatsprinter:join" }
+  | { type: "beatsprinter:leave" }
+  | { type: "beatsprinter:ready"; isReady: boolean }
+  | { type: "beatsprinter:setHostPlaying"; isPlaying: boolean; token?: string }
+  | { type: "beatsprinter:setTotalRaces"; totalRaces: number; token?: string }
+  | { type: "beatsprinter:setAudioMode"; mode: "host" | "self" }
+  | { type: "beatsprinter:start"; token?: string }
+  | {
+      type: "beatsprinter:selectSong";
+      song: { videoId: string; title: string; artist: string; duration: number; thumbnail?: string };
+    }
+  | { type: "beatsprinter:randomSong" }
+  | { type: "beatsprinter:audioReady" }
+  | { type: "beatsprinter:gateResult"; submission: BeatSprinterGateResultSubmission }
+  | { type: "beatsprinter:reportAudioIssue" }
+  | { type: "beatsprinter:skipSong"; token?: string }
+  | { type: "beatsprinter:nextRace"; token?: string }
+  | { type: "beatsprinter:rematch"; token?: string }
+  | { type: "beatsprinter:close"; token?: string }
+  | { type: "chat:send"; text: string }
   | { type: "ping" };
 
 export interface ReactionBroadcastItem {
@@ -218,8 +243,25 @@ export type ServerMessage =
       timeLeft: number;
     }
   | { type: "lyricbomb:closed" }
+  // Beat Sprinter Broadcasts
+  | { type: "beatsprinter:stateSync"; state: BeatSprinterState }
+  | { type: "beatsprinter:lobbyCreated"; hostId: string }
+  | { type: "beatsprinter:closed" }
+  | { type: "chat:new"; message: ChatMessage }
   | { type: "pong" }
   | { type: "youtubeAuthStatus"; status: YouTubeCookieStatus };
+
+export interface ChatMessage {
+  id: number;
+  clientId?: string;
+  nickname: string;
+  role: MemberRole;
+  category: "chat" | "song" | "game" | "system";
+  type: string;
+  text: string;
+  metadata?: Record<string, any>;
+  createdAt: number;
+}
 
 // --- Lyric Bomb Types ---
 export type LyricBombGameStatus =
@@ -541,4 +583,131 @@ export interface GlobalUserRanking {
   crownsCount: number;
   avgAccuracy: number;
   bestGrade: string;
+}
+
+// --- Beat Sprinter Types ---
+export type BeatSprinterStatus =
+  | "idle"
+  | "lobby"
+  | "picking_song"
+  | "song_loading"
+  | "countdown"
+  | "racing"
+  | "race_result"
+  | "game_over";
+
+export interface BeatSprinterSettings {
+  totalRaces: number; // 1, 3, or 5
+}
+
+export interface BeatSprinterGate {
+  gateIndex: number;
+  lineIndex: number;
+  triggerTimeSec: number;
+  windowStartSec: number;
+  windowEndSec: number;
+  contextBefore: string;
+  contextAfter: string;
+  lanes: [string, string, string];
+  correctLane: 0 | 1 | 2;
+  targetWord: string;
+}
+
+export interface BeatSprinterRaceTrack {
+  song: {
+    videoId: string;
+    title: string;
+    artist: string;
+    thumbnail?: string;
+    duration: number;
+  };
+  startTimeSec: number;
+  endTimeSec: number;
+  durationSec: number;
+  trackLengthMeters: number;
+  gates: BeatSprinterGate[];
+  lyricsLines: Array<{
+    time: number;
+    text: string;
+    romaji?: string;
+    translation?: string;
+  }>;
+}
+
+export interface BeatSprinterPlayer {
+  id: string;
+  nickname: string;
+  avatarSeed?: string;
+  isHost: boolean;
+  isReady: boolean;
+  isOnline: boolean;
+  audioOutputMode: "host" | "self";
+  isAudioReady: boolean;
+
+  // In-race live state:
+  distanceMeters: number;
+  lane: 0 | 1 | 2;
+  speed: number;
+  combo: number;
+  maxCombo: number;
+  nitroPercent: number;
+  isNitroActive: boolean;
+  stumbleUntilSec: number;
+  isSlipstreamActive: boolean;
+  raceScore: number;
+  perfectCount: number;
+  greatCount: number;
+  missCount: number;
+  hasFinished: boolean;
+  finishTimeSec?: number;
+  raceRank?: number;
+
+  // Grand Prix accumulation:
+  cupScore: number;
+  hasPickedSong: boolean;
+  lastRaceRank?: number;
+}
+
+export interface BeatSprinterPodiumEntry {
+  rank: number;
+  id: string;
+  nickname: string;
+  cupScore: number;
+  totalRaces: number;
+  bestCombo: number;
+  totalPerfects: number;
+}
+
+export interface BeatSprinterGateResultSubmission {
+  gateIndex: number;
+  chosenLane: 0 | 1 | 2;
+  reactionMs: number;
+  clientAudioTime: number;
+}
+
+export interface BeatSprinterState {
+  status: BeatSprinterStatus;
+  hostClientId: string | null;
+  isHostPlaying: boolean;
+  currentRace: number;
+  totalRaces: number;
+  pickerPlayerId: string | null;
+  pickerTimeLeft: number | null;
+  currentTrack: BeatSprinterRaceTrack | null;
+  players: Record<string, BeatSprinterPlayer>;
+  playerOrder: string[];
+  raceStartTime: number | null;
+  raceDurationSec: number;
+  countdownLeft: number | null;
+  winnerPlayerId: string | null;
+  podium?: BeatSprinterPodiumEntry[];
+  lastGateHit?: {
+    playerId: string;
+    gateIndex: number;
+    isCorrect: boolean;
+    rating: "PERFECT" | "GREAT" | "GOOD" | "MISS";
+    nitroTriggered?: boolean;
+    timestamp: number;
+  } | null;
+  audioIssueReports?: Array<{ playerId: string; nickname: string; timestamp: number }>;
 }

@@ -78,8 +78,10 @@ flowchart TD
 ### 🎶 Core Jukebox
 - 📱 **Zero Setup / Account-Free for Coworkers**:
   No downloads or accounts needed. Coworkers scan the on-screen QR code (or visit the office LAN IP), choose a display nickname (or stay anonymous), and start requesting.
-- 🎧 **Dedicated Host Studio Dashboard**:
-  Run a single binary on the speaker laptop. It automatically opens the browser to the authenticated **Host Studio** (`/#/host?token=...`) with audio output, tactile visualizers, and playback master controls.
+- 🎧 **Dedicated Host Studio & Persistent Broadcast Console**:
+  Run a single binary on the speaker laptop. It automatically opens the browser to the authenticated **Host Studio** (`/#/host?token=...`) designed with an **Urban Anime Rhythm & Broadcast HUD** (`Carbon Ink`, `Acid Lime`, `Electric Cyan`, and `Coral` telemetry accents). On desktop, Juke-chan's Live Stage & the Audio Telemetry Deck stay persistently anchored alongside your active Queue, Catalog, Lyrics, or Chat workspace—complete with a 1-click **TV / Stage Focus** toggle (`0` shortcut) for full-room kiosk presentation.
+- 📲 **App-Native Mobile Tabbed Workspace (`< 1024px`)**:
+  Mobile coworkers get an instant bottom-docked workspace (`Queue`, `Catalog`, `Stage`, `Lyrics`, `Chat`, plus an `Arcade` hub trigger) paired with a persistent mini Now-Playing & Tune-In bar so switching features never interrupts reading or browsing.
 - 🗳️ **Democratic Voting & Smart Queue**:
   Coworkers can upvote queued tracks. Songs with the highest votes automatically bubble to the top of the playlist.
 - 🎧 **Personal Headphone Mode ("Silent Disco / Tune In")**:
@@ -111,22 +113,26 @@ flowchart TD
 
 ### 🎮 Office Arcade (Party Games)
 
+- 🏎️ **Beat Sprinter (3-Lane Nitro Lyric Grand Prix)**:
+  High-speed multiplayer racing game synced to the song's lyrics. Racers pick a track (losers get comeback picks on subsequent races!), switch across 3 lanes (`A / S / D` or Arrow keys + thumb buttons) to hit approaching masked lyric word gates, chain slipstream speed boosts & combos, and climb multi-race Grand Prix cup standings on either the Host room speaker or personal mobile audio.
 - 💣 **Lyric Bomb (Hot Potato Multiplayer)**:
-  An interactive elimination party game with lives and a ticking time-bomb. Players take turns arranging word chunks from the currently playing song's lyrics when the music suddenly stops. Whoever holds the bomb must tap the correct word sequence before it explodes in their hands!
-  - **Mechanics**: Wrong word taps deduct penalty time (-1.5s). On success, the music resumes and the bomb is tossed to the next player with an increasingly shorter fuse.
-  - **Team Victory**: Surviving the entire song awards every surviving player a **+1 bonus life (HP)**!
-  - **Playlist Sources**: Play with the current room queue, curated office presets, or search any song (validated in real-time for time-synced lyrics).
+  An interactive elimination party game with lives and a ticking time-bomb. Players take turns arranging word chunks from the currently playing song's lyrics when the music suddenly stops, with hint lifelines (`-3s`), reset controls, and rapid turn-order passing before the fuse runs out!
+  - **Mechanics**: Wrong word taps deduct penalty time and shake the bomb HUD. On success, the music resumes and the bomb passes to the next player with an increasingly shorter fuse; 3-streaks recover +1 life.
+  - **Team Victory**: Surviving the entire song awards every surviving player a **+1,000 survival bonus**!
+  - **Playlist Sources**: Play with the Office Playlist or search any song on YouTube Music (validated in real-time for time-synced lyrics & Japanese Romaji).
 - 🎵 **Song Guess (Trivia Multiplayer)**:
   Host-gated party game. The Host picks a curated genre preset (Pop Indo, Indie Indo, Rock Indo, Anime, 2000s Hits, …) or pastes a YouTube Music playlist URL (validated live via `POST /api/trivia/preview-playlist`), chooses rounds (5/10/15) and snippet length (10/20/30s), then starts. Players get a lobby invite, toggle ready, and guess from 4 multiple-choice options while a snippet streams via `/api/stream/:id`. Fastest-correct answers earn speed-bonus points, with per-round recaps, audio issue reporting, host question skipping, and a Top-3 podium. Room music auto-pauses and resumes afterwards.
 - 🎹 **osu!mania 4-Key Rhythm Game** *(in polish — toggleable)*:
   4-lane rhythm gameplay (`D F J K`, remappable + touch) synced to the now-playing track. Deterministic seeded beatmaps per `trackId + difficulty (easy/normal/hard)`, timing windows down to 22ms for MAX, combo/score/accuracy/grade (`SS/S/A/B/C/D`), floating judges + hit FX, server-side anti-cheat sanity checks, and persistent SQLite leaderboards. Re-enable by setting `SHOW_OSU_MODE = true` in `frontend/src/shared/config.ts`.
-- 🕹️ **Persona 5 Arcade Hub Skin & Web Audio FX**:
-  `OFFICE ARCADE // MINIGAME CENTER` modal with featured cards for Song Guess, Lyric Bomb, Rhythm 4K, and Leaderboards. Features slanted red/cyan P5 command ribbons, HP/SP-style Now-Playing gauges, full-screen battle stage layouts, and responsive Web Audio synthesized UI sound effects (click clicks, ribbon whooshes, and confirmations).
+- 🕹️ **Urban Anime Arcade Hub & Web Audio FX**:
+  `ARCADE // MINIGAME HUB` modal featuring cartridge cards for Song Guess, Lyric Bomb, Beat Sprinter, Rhythm 4K, and Leaderboards. Crisp 0° un-skewed telemetry frames paired with responsive synthesized Web Audio UI sound effects (cursor ticks, confirmation chimes, and transition whooshes).
 
 ---
 
-### 💜 Social & Mascot
+### 💬 Social & Mascot
 
+- 💬 **Room Chat & Categorized Activity Log**:
+  Live office chat persisted in SQLite (`GET /api/chat/history`) with channel filters (`All`, `Chat`, `Songs`, `Games`, `System`), Host/DJ/You role badges, floating toast notifications on the stage overlay, and chronological timestamps alongside song request & game events.
 - 🎭 **Juke-chan Mood DJ Mascot** — meet her [below](#-meet-juke-chan--our-resident-mood-dj):
   Reactive Live2D-style SVG mascot driven by real 60fps kinematics, a beat driver (real FFT onset + per-mood fallback BPM), and a `hype / lofi / romance / galau` mood engine. Backend enriches every track with genre/mood via MusicBrainz (+ optional Last.fm) into `track_metadata_cache`; frontend falls back to keyword/artist + bass-energy detection. She bounces to the kick, speaks contextual lines (member joined, track requested/upvoted/skipped, karaoke toggled), reacts to emoji combo surges, gets poked/annoyed/sulky, and falls asleep after ~90–150s idle. Includes WebAudio synth SFX (mood jingles, voice blips, per-zone taps).
 - 🎉 **Per-Emoji Reaction Combos + Synth Sound**:
@@ -180,10 +186,10 @@ Under the hood she's a full Live2D-style SVG rig (`JukeChanRig.vue` + spring phy
    - 5 lyric providers cascading automatically with phonetic Romaji transcription.
 4. **Optimized Multi-Client WebSocket Architecture**:
    - Sub-10ms state synchronization for queue updates, votes, playback progress, and member rosters.
-5. **Office Arcade Suite**:
-   - Full multiplayer party games: Lyric Bomb hot potato, Song Guess trivia, and rhythm modes.
-6. **Emil Kowalski-Grade Tactile UI**:
-   - Polished responsive mobile drawer, accessible focus traps, hierarchical modal stacks, and haptic feedback.
+5. **Complete Urban Anime Broadcast UI & Office Arcade Suite**:
+   - Unified **Urban Anime Rhythm & Broadcast HUD** (`Carbon Ink`, `Acid Lime`, `Electric Cyan`, `Coral`) across desktop Persistent Broadcast Console (`TV Focus` mode included), app-native mobile bottom-tabbed workspace, Room Chat & Activity Log, and 4 multiplayer/rhythm minigames (**Song Guess Trivia**, **Lyric Bomb**, **Beat Sprinter 3-Lane Grand Prix**, and **Mania 4K**).
+6. **Accessible Tactile Controls & Keyboard Ergonomics**:
+   - Crisp 0° un-skewed typography and cards (`DESIGN.md` & `PRODUCT.md`), hierarchical focus-trapped modals (`Esc`), responsive mini-player controls, and synthesized WebAudio UI feedback.
 
 ---
 
@@ -191,12 +197,13 @@ Under the hood she's a full Live2D-style SVG rig (`JukeChanRig.vue` + spring phy
 
 1. Double-click `jukebox-office.exe` on the computer connected to the office sound system / speakers.
 2. The server starts and **automatically opens your default browser** to the **Host DJ Studio** (`http://<LAN-IP>:3000/#/host?token=...`).
-3. Turn on the speakers.
+3. Turn on the speakers (press `0` or click **TV Focus** anytime to switch between the Persistent Workspace Console and Stage Presentation view).
 4. Coworkers scan the on-screen QR code on their smartphones (or navigate to `http://<LAN-IP>:3000`) to start adding songs!
 
 ### 🎮 Starting a Party Game
-- **Song Guess (Trivia)**: Open **Office Arcade → Song Guess**, pick a preset or paste a YouTube Music playlist URL, choose rounds/snippet length, and tap **Start**.
-- **Lyric Bomb**: Open **Office Arcade → Lyric Bomb**, pick a song from the office playlist or search, verify synced lyrics, and start the hot-potato lobby.
+- **Song Guess (Trivia)**: Open **Arcade → Song Guess**, pick a preset or paste a YouTube Music playlist URL, choose rounds/snippet length, and tap **Mulai Song Guess**.
+- **Lyric Bomb**: Open **Arcade → Lyric Bomb**, adjust bomb duration if needed, pick a song from the office playlist or search, verify synced lyrics, and start the hot-potato lobby.
+- **Beat Sprinter**: Open **Arcade → Beat Sprinter**, choose 1/3/5-race Grand Prix format, ready up, pick a song, and hit `A / S / D` lyric gates across 3 lanes!
 
 ### 🍪 Connecting YouTube Account (Optional)
 If your office IP encounters YouTube bot verification (*"Sign in to confirm you're not a bot"*), click the **YouTube Login** button in the Host Studio. A browser window will open allowing you to log in once. The session automatically extracts Netscape cookies locally to `data/cookies.txt` and closes cleanly.
@@ -291,21 +298,23 @@ ALLOW_REMOTE_AUDIO=true
 ### 🔌 API & WebSocket Reference
 
 **REST** (`backend/src/server.ts`):
-- **Core**: `GET /api/whoami`, `POST /api/tunnel/register`, `GET /api/tracks/top|recent|related`, `GET /api/search`, `GET /api/stream/:id` (Range/206, `403` for remotes when `ALLOW_REMOTE_AUDIO=false`), `GET /api/lyrics`.
+- **Core**: `GET /api/whoami`, `POST /api/tunnel/register`, `GET /api/chat/history`, `GET /api/tracks/top|recent|related`, `GET /api/search`, `GET /api/stream/:id` (Range/206, `403` for remotes when `ALLOW_REMOTE_AUDIO=false`), `GET /api/lyrics`.
 - **YouTube Cookie Auth**: `GET /api/auth/youtube/status`, `POST /api/auth/youtube/start-login`, `POST /api/auth/youtube/cancel-login`, `DELETE /api/auth/youtube/cookies`.
 - **Lyric Bomb Game**: `GET /api/lyricbomb/office-playlist`, `GET /api/lyricbomb/presets`, `GET /api/lyricbomb/search`, `POST /api/lyricbomb/validate`.
 - **Trivia Game**: `GET /api/trivia/categories`, `GET|POST /api/trivia/presets`, `DELETE /api/trivia/presets/:id`, `POST /api/trivia/presets/:id/sync`, `POST /api/trivia/preview-playlist`.
 - **Rhythm Game**: `GET /api/rhythm/beatmap/:trackId`, `GET /api/rhythm/leaderboard/:trackId|songs|global`, `POST /api/rhythm/score`.
 
 **WS Client → Server**:
-- `hello`, `ping`, `setNickname`, `requestTrack`, `upvoteTrack`, `removeVote`, `timeUpdate`, `trackEnded`, `trackError`, `setRole`, `claimRole`, `setDjPasscode`, `play`, `pause`, `skip`, `seek`, `volume`, `removeTrack`, `toggleAutoDj`, `setOutputMode`, `setKaraokeMode`, `toggleRemoteAudio`, `setListening`, `reaction`, `shoutout`.
+- `hello`, `ping`, `setNickname`, `requestTrack`, `upvoteTrack`, `removeVote`, `timeUpdate`, `trackEnded`, `trackError`, `setRole`, `claimRole`, `setDjPasscode`, `play`, `pause`, `skip`, `seek`, `volume`, `removeTrack`, `toggleAutoDj`, `setOutputMode`, `setKaraokeMode`, `toggleRemoteAudio`, `setListening`, `reaction`, `shoutout`, `chat:send`.
 - **Trivia**: `trivia:create|join|leave|ready|setHostPlaying|forceStart|setAudioMode|audioReady|answer|reportAudioIssue|skipQuestion|close`.
-- **Lyric Bomb**: `lyricbomb:create|join|leave|ready|setHostPlaying|setAudioMode|audioReady|setStartingDuration|start|passBomb|wordTapWrong|skipSong|close`.
+- **Lyric Bomb**: `lyricbomb:create|join|leave|ready|setHostPlaying|setStartingDuration|setAudioMode|audioReady|start|selectSong|randomSong|wordTap|useHint|resetWords|reportAudioIssue|skipSong|rematch|close`.
+- **Beat Sprinter**: `beatsprinter:create|join|leave|ready|setHostPlaying|setTotalRaces|setAudioMode|start|selectSong|randomSong|audioReady|gateResult|reportAudioIssue|skipSong|nextRace|rematch|close`.
 
 **WS Server → Client**:
-- `welcome`, `pong`, `stateSync`, `timeUpdate`, `seek`, `queueUpdated`, `nowPlayingUpdated`, `historyUpdated`, `roleGranted`, `toast`, `reactionBroadcast`, `comboReset`, `shoutoutBroadcast`, `rhythmScoreBroadcast`, `youtubeAuthStatus`.
+- `welcome`, `pong`, `stateSync`, `timeUpdate`, `seek`, `queueUpdated`, `nowPlayingUpdated`, `historyUpdated`, `roleGranted`, `toast`, `reactionBroadcast`, `comboReset`, `shoutoutBroadcast`, `rhythmScoreBroadcast`, `chat:new`, `youtubeAuthStatus`.
 - **Trivia**: `trivia:stateSync|lobbyCreated|roundStart|timerStart|roundEnd|gameOver|closed|presetsUpdated`.
 - **Lyric Bomb**: `lyricbomb:stateSync|lobbyCreated|wordTapWrong|closed`.
+- **Beat Sprinter**: `beatsprinter:stateSync|lobbyCreated|closed`.
 
 ---
 

@@ -60,14 +60,14 @@ async function handleStartLogin() {
   try {
     const res = await startYouTubeLogin();
     if (!res.success) {
-      errorMsg.value = res.message || "Gagal meluncurkan browser login.";
+      errorMsg.value = res.message || "Couldn't launch the login browser.";
       isActionLoading.value = false;
     } else {
       status.value.loginInProgress = true;
       startPolling();
     }
   } catch (err: any) {
-    errorMsg.value = err?.message || "Terjadi kesalahan saat memulai login.";
+    errorMsg.value = err?.message || "Something went wrong while starting login.";
     isActionLoading.value = false;
   }
 }
@@ -86,7 +86,7 @@ async function handleCancelLogin() {
 }
 
 async function handleDeleteCookies() {
-  if (!confirm("Apakah Anda yakin ingin menghapus session cookies dan riwayat login YouTube yang tersimpan?")) {
+  if (!confirm("Are you sure you want to clear your saved YouTube session cookies and login history?")) {
     return;
   }
   isActionLoading.value = true;
@@ -151,7 +151,7 @@ function formatFileSize(bytes?: number): string {
 
 function formatDate(ms?: number): string {
   if (!ms) return "-";
-  return new Date(ms).toLocaleString("id-ID", {
+  return new Date(ms).toLocaleString("en-US", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -172,13 +172,13 @@ function formatDate(ms?: number): string {
       role="dialog"
       aria-modal="true"
       aria-labelledby="yt-auth-title"
-      class="glass-panel relative w-full max-w-lg rounded-3xl overflow-hidden border border-white/10 shadow-2xl bg-gradient-to-b from-slate-900/95 via-slate-900/98 to-black p-6 sm:p-7 flex flex-col gap-6"
+      class="relative w-full max-w-lg rounded-2xl overflow-hidden border-2 border-white/25 shadow-[6px_6px_0px_#000] bg-[#11141d] p-6 sm:p-7 flex flex-col gap-5"
     >
       <!-- Header -->
       <div class="flex items-start justify-between gap-4">
         <div class="flex items-center gap-3">
           <div
-            class="w-12 h-12 rounded-2xl bg-red-600/20 border border-red-500/40 flex items-center justify-center text-red-500 shadow-[0_0_20px_rgba(239,68,68,0.25)] shrink-0"
+            class="w-12 h-12 rounded-xl bg-[#ff3366]/20 border border-[#ff3366]/50 flex items-center justify-center text-[#ff3366] shrink-0"
           >
             <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24">
               <path
@@ -187,31 +187,31 @@ function formatDate(ms?: number): string {
             </svg>
           </div>
           <div>
-            <h2 id="yt-auth-title" class="text-lg font-black text-white tracking-tight leading-snug">
+            <h2 id="yt-auth-title" class="font-display text-lg font-bold uppercase text-white tracking-wide leading-snug">
               YouTube Session & Anti-Bot
             </h2>
-            <p class="text-xs text-slate-400 font-medium">
-              Bypass verifikasi bot YouTube untuk pemutaran lagu label resmi
+            <p class="text-xs text-[#9ba3b8] font-medium">
+              Bypass YouTube bot checks so official label tracks play smoothly
             </p>
           </div>
         </div>
 
         <button
-          class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
-          aria-label="Tutup modal YouTube session (Esc)"
+          class="p-2 rounded-lg bg-[#161a25] border border-white/15 text-[#9ba3b8] hover:text-white hover:border-white active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
+          aria-label="Close YouTube session modal (Esc)"
           @click="emit('close')"
         >
           <span class="kbd-badge text-[9px]">Esc</span>
-          <UiIcon name="x" :size="18" />
+          <UiIcon name="x" :size="16" />
         </button>
       </div>
 
       <!-- Error Notification -->
       <div
         v-if="errorMsg"
-        class="p-3.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2.5"
+        class="p-3.5 rounded-xl bg-[#ff3366]/15 border border-[#ff3366]/40 text-[#ff85a3] text-xs flex items-center gap-2.5"
       >
-        <svg class="w-4 h-4 shrink-0 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="w-4 h-4 shrink-0 text-[#ff3366]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
           <line x1="12" y1="9" x2="12" y2="13" />
           <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -220,116 +220,111 @@ function formatDate(ms?: number): string {
       </div>
 
       <!-- Status Card -->
-      <div class="p-4 rounded-2xl bg-white/5 border border-white/10 flex flex-col gap-3">
+      <div class="p-4 rounded-xl bg-[#161a25] border border-white/15 flex flex-col gap-3">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Status Sesi:</span>
+          <span class="text-xs font-mono font-bold text-[#9ba3b8] uppercase tracking-wider">Session Status:</span>
 
-          <!-- Badge Active -->
           <span
             v-if="status.hasCookies && !status.loginInProgress"
-            class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center gap-1.5 shadow-[0_0_12px_rgba(16,185,129,0.3)]"
+            class="px-3 py-1 rounded-md text-xs font-display font-bold uppercase bg-[#d4ff00]/20 text-[#d4ff00] border border-[#d4ff00]/50 flex items-center gap-1.5"
           >
-            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>Terhubung & Aktif</span>
+            <span class="w-2 h-2 rounded-full bg-[#d4ff00] animate-pulse"></span>
+            <span>Connected & Active</span>
           </span>
 
-          <!-- Badge In Progress -->
           <span
             v-else-if="status.loginInProgress"
-            class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1.5 shadow-[0_0_12px_rgba(245,158,11,0.3)]"
+            class="px-3 py-1 rounded-md text-xs font-display font-bold uppercase bg-[#ffb800]/20 text-[#ffb800] border border-[#ffb800]/50 flex items-center gap-1.5"
           >
-            <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-            <span>Menunggu Login...</span>
+            <span class="w-2 h-2 rounded-full bg-[#ffb800] animate-ping"></span>
+            <span>Waiting for Login...</span>
           </span>
 
-          <!-- Badge Disconnected -->
           <span
             v-else
-            class="px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 flex items-center gap-1.5"
+            class="px-3 py-1 rounded-md text-xs font-display font-bold uppercase bg-[#ff3366]/20 text-[#ff85a3] border border-[#ff3366]/45 flex items-center gap-1.5"
           >
-            <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-            <span>Belum Terhubung</span>
+            <span class="w-2 h-2 rounded-full bg-[#ff3366]"></span>
+            <span>Not Connected</span>
           </span>
         </div>
 
-        <div v-if="status.hasCookies" class="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-white/5">
+        <div v-if="status.hasCookies" class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-white/10">
           <div>
-            <span class="text-slate-500 block">Ukuran File Cookies:</span>
-            <span class="font-bold text-slate-200">{{ formatFileSize(status.fileSize) }}</span>
+            <span class="text-[#6c748a] block">Cookie File Size:</span>
+            <span class="font-bold text-white font-mono">{{ formatFileSize(status.fileSize) }}</span>
           </div>
           <div>
-            <span class="text-slate-500 block">Terakhir Diperbarui:</span>
-            <span class="font-bold text-slate-200">{{ formatDate(status.lastModified) }}</span>
+            <span class="text-[#6c748a] block">Last Updated:</span>
+            <span class="font-bold text-white font-mono">{{ formatDate(status.lastModified) }}</span>
           </div>
         </div>
 
-        <p class="text-xs text-slate-400 leading-relaxed">
-          {{ status.statusMessage || "YouTube session cookies memungkinkan pemutar langsung mengakses stream tanpa batas kuota atau blokir bot." }}
+        <p class="text-xs text-[#9ba3b8] leading-relaxed">
+          {{ status.statusMessage || "YouTube session cookies let the player stream tracks directly without bot blocks or rate limits." }}
         </p>
       </div>
 
       <!-- Login in Progress Flow Guide -->
       <div
         v-if="status.loginInProgress"
-        class="p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 flex flex-col gap-3 text-xs text-indigo-200 leading-relaxed"
+        class="p-4 rounded-xl bg-[#090b10] border border-[#00f0ff]/40 flex flex-col gap-3 text-xs text-[#f4f6fb] leading-relaxed"
       >
-        <div class="flex items-center gap-2 font-bold text-indigo-300 text-sm">
+        <div class="flex items-center gap-2 font-display font-bold uppercase text-[#00f0ff] text-sm">
           <UiIcon name="external-link" :size="16" class="animate-bounce" />
-          <span>Jendela Peramban Telah Dibuka</span>
+          <span>Browser Window Opened</span>
         </div>
-        <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
-          <li>Lihat jendela peramban (Chrome / Edge) yang muncul di layar.</li>
-          <li>Login ke akun Google / YouTube Anda seperti biasa.</li>
-          <li>Begitu login selesai, sistem akan <strong>otomatis mengekstrak cookies dan menutup peramban</strong>.</li>
+        <ol class="list-decimal list-inside space-y-1.5 text-[#9ba3b8]">
+          <li>Switch to the browser window (Chrome / Edge) that just opened on your screen.</li>
+          <li>Sign in to your Google / YouTube account as usual.</li>
+          <li>Once you're signed in, we'll <strong class="text-white">automatically save the cookies and close the browser</strong>.</li>
         </ol>
         <div class="pt-2 flex justify-end">
           <button
-            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold active:scale-95 transition-all cursor-pointer border border-white/10"
+            class="btn-secondary text-xs px-4 py-2"
             :disabled="isActionLoading"
             @click="handleCancelLogin"
           >
-            Batalkan Sesi Login
+            Cancel Login Session
           </button>
         </div>
       </div>
 
       <!-- Action Buttons -->
       <div v-else class="flex flex-col gap-3">
-        <!-- Main Connect Button -->
         <button
           v-if="!status.hasCookies"
-          class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:from-red-500 hover:to-rose-600 text-white font-black text-sm tracking-wide shadow-[0_4px_20px_rgba(225,29,72,0.4)] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 cursor-pointer"
+          class="w-full py-3 px-5 rounded-xl bg-[#d4ff00] hover:bg-white text-[#090b10] font-display font-bold text-sm uppercase tracking-wider border-2 border-white shadow-[3px_3px_0px_#000] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 cursor-pointer"
           :disabled="isActionLoading"
           @click="handleStartLogin"
         >
           <UiIcon v-if="!isActionLoading" name="external-link" :size="18" />
-          <span v-if="isActionLoading" class="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin"></span>
-          <span>{{ isActionLoading ? 'Membuka Browser...' : 'Buka Peramban & Login YouTube' }}</span>
+          <span v-if="isActionLoading" class="w-4 h-4 rounded-full border-2 border-[#090b10]/30 border-t-[#090b10] animate-spin"></span>
+          <span>{{ isActionLoading ? 'Opening Browser...' : 'Open Browser & Sign In to YouTube' }}</span>
         </button>
 
-        <!-- Connected Actions -->
         <div v-else class="flex items-center gap-3">
           <button
-            class="flex-1 py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs tracking-wide border border-white/10 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-[#161a25] hover:border-[#00f0ff] text-white font-display font-bold text-xs uppercase tracking-wider border border-white/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
             :disabled="isActionLoading"
             @click="handleStartLogin"
           >
             <UiIcon name="sliders" :size="14" />
-            <span>Perbarui / Ganti Akun</span>
+            <span>Refresh / Switch Account</span>
           </button>
 
           <button
-            class="py-3 px-4 rounded-2xl bg-red-950/40 hover:bg-red-900/50 text-red-300 font-bold text-xs tracking-wide border border-red-500/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
+            class="py-2.5 px-4 rounded-xl bg-[#ff3366]/15 hover:bg-[#ff3366] text-[#ff85a3] hover:text-white font-display font-bold text-xs uppercase tracking-wider border border-[#ff3366]/45 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
             :disabled="isActionLoading"
             @click="handleDeleteCookies"
           >
             <UiIcon name="trash-2" :size="14" />
-            <span>Hapus Cookies & Riwayat</span>
+            <span>Clear Cookies</span>
           </button>
         </div>
 
-        <p class="text-[11px] text-slate-500 text-center leading-normal">
-          Cookies dan riwayat sesi login disimpan secara lokal di mesin host ini dan dapat dibersihkan kapan saja.
+        <p class="text-[11px] text-[#6c748a] text-center leading-normal">
+          Cookies and session data stay stored locally on the host machine and can be cleared anytime.
         </p>
       </div>
     </div>

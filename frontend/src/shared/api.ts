@@ -1,4 +1,4 @@
-import type { AudioProvider, LyricsData, SearchFilterProvider, SearchResult, TopTrackResult } from "./types.ts";
+import type { AudioProvider, LyricsData, SearchFilterProvider, SearchResult, TopTrackResult, ChatMessage } from "./types.ts";
 
 export interface WhoamiResponse {
   lanIp: string;
@@ -156,5 +156,23 @@ export async function cancelYouTubeLogin(): Promise<{ success: boolean }> {
 
 export async function deleteYouTubeCookies(): Promise<{ success: boolean }> {
   const res = await fetch("/api/auth/youtube/cookies", { method: "DELETE" });
+  return await res.json();
+}
+
+export async function getChatHistory(params: {
+  before?: number;
+  limit?: number;
+  category?: string;
+} = {}): Promise<{ messages: ChatMessage[]; hasMore: boolean }> {
+  const searchParams = new URLSearchParams();
+  if (params.before) searchParams.set("before", String(params.before));
+  if (params.limit) searchParams.set("limit", String(params.limit));
+  if (params.category && params.category !== "all") searchParams.set("category", params.category);
+
+  const qs = searchParams.toString();
+  const res = await fetch(`/api/chat/history${qs ? `?${qs}` : ""}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch chat history: ${res.statusText}`);
+  }
   return await res.json();
 }

@@ -78,7 +78,7 @@ onBeforeUnmount(() => {
         </div>
         <button
           class="btn-icon close-btn flex items-center gap-1.5"
-          aria-label="Tutup drawer member (Esc)"
+          aria-label="Close members drawer (Esc)"
           @click="emit('close')"
         >
           <span class="kbd-badge text-[9px]">Esc</span>
@@ -221,9 +221,9 @@ onBeforeUnmount(() => {
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(9, 11, 16, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   z-index: 1050;
   display: flex;
   justify-content: flex-end;
@@ -238,12 +238,12 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 1.25rem;
   padding: 1.5rem;
-  background: #0d1017;
-  border-left: 1px solid var(--border-subtle);
-  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.7);
+  background: #11141d;
+  border-left: 2px solid rgba(255, 255, 255, 0.18);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.75);
   overflow-y: auto;
   border-radius: 0;
-  animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: slideInRight 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes slideInRight {
@@ -266,25 +266,27 @@ onBeforeUnmount(() => {
 .header-icon-box {
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-sm);
-  background: rgba(99, 102, 241, 0.15);
-  border: 1px solid rgba(99, 102, 241, 0.3);
+  border-radius: 8px;
+  background: rgba(212, 255, 0, 0.15);
+  border: 1.5px solid rgba(212, 255, 0, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #a5b4fc;
+  color: #d4ff00;
 }
 
 .header-title h3 {
-  font-size: 1.1rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   color: #fff;
 }
 
 .member-count {
   font-size: 0.72rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .roles-legend {
@@ -292,16 +294,17 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: #161a25;
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .legend-title {
+  font-family: var(--font-display);
   font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--text-muted);
+  color: #00f0ff;
 }
 
 .legend-grid {
@@ -318,7 +321,7 @@ onBeforeUnmount(() => {
 
 .legend-desc {
   font-size: 0.68rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .section-heading {
@@ -329,8 +332,10 @@ onBeforeUnmount(() => {
 }
 
 .section-heading h4 {
+  font-family: var(--font-display);
   font-size: 0.88rem;
   font-weight: 700;
+  text-transform: uppercase;
   color: #fff;
 }
 
@@ -347,17 +352,17 @@ onBeforeUnmount(() => {
 
 .member-card {
   padding: 0.75rem 0.9rem;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  background: #161a25;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
 }
 
 .member-card.is-self {
-  border-color: rgba(99, 102, 241, 0.35);
-  background: rgba(99, 102, 241, 0.06);
+  border-color: rgba(212, 255, 0, 0.55);
+  background: rgba(212, 255, 0, 0.06);
 }
 
 .member-main {
@@ -369,7 +374,7 @@ onBeforeUnmount(() => {
 .avatar-box {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;
@@ -379,13 +384,13 @@ onBeforeUnmount(() => {
 }
 
 .avatar-dj {
-  background: rgba(139, 92, 246, 0.2);
-  color: #c084fc;
+  background: rgba(0, 240, 255, 0.2);
+  color: #00f0ff;
 }
 
 .avatar-vip {
-  background: rgba(16, 185, 129, 0.2);
-  color: #34d399;
+  background: rgba(212, 255, 0, 0.2);
+  color: #d4ff00;
 }
 
 .member-details {
@@ -401,16 +406,17 @@ onBeforeUnmount(() => {
 
 .member-name {
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 700;
   color: #fff;
 }
 
 .you-tag {
   font-size: 0.65rem;
+  font-weight: 700;
   padding: 0.05rem 0.35rem;
-  border-radius: var(--radius-full);
-  background: rgba(99, 102, 241, 0.25);
-  color: #c7d2fe;
+  border-radius: 4px;
+  background: #d4ff00;
+  color: #090b10;
 }
 
 .ip-row {
@@ -427,9 +433,10 @@ onBeforeUnmount(() => {
 
 .role-switcher {
   display: flex;
-  gap: 0.2rem;
-  padding: 0.2rem;
-  background: rgba(0, 0, 0, 0.35);
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: #090b10;
+  border-radius: 8px;
 }
 
 .role-switch-btn {
@@ -438,10 +445,12 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  padding: 0.25rem 0.4rem;
-  border-radius: var(--radius-full);
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+  font-family: var(--font-display);
   font-size: 0.68rem;
-  font-weight: 600;
+  font-weight: 700;
+  text-transform: uppercase;
   color: var(--text-muted);
   transition: all var(--transition-fast);
 }
@@ -451,22 +460,22 @@ onBeforeUnmount(() => {
 }
 
 .role-switch-btn.active.btn-dj {
-  background: rgba(139, 92, 246, 0.3);
-  color: #c084fc;
+  background: #00f0ff;
+  color: #090b10;
 }
 
 .role-switch-btn.active.btn-vip {
-  background: rgba(16, 185, 129, 0.3);
-  color: #34d399;
+  background: #d4ff00;
+  color: #090b10;
 }
 
 .role-switch-btn.active.btn-member {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.18);
   color: #fff;
 }
 
 .role-switch-btn.active.btn-listener {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
   color: var(--text-secondary);
 }
 
@@ -476,18 +485,20 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  background: rgba(255, 255, 255, 0.03);
+  background: #161a25;
 }
 
 .passcode-info h4 {
+  font-family: var(--font-display);
   font-size: 0.85rem;
   font-weight: 700;
+  text-transform: uppercase;
   color: #fff;
 }
 
 .passcode-info p {
   font-size: 0.72rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .passcode-display-row {
@@ -500,7 +511,7 @@ onBeforeUnmount(() => {
   padding: 0.35rem 0.75rem;
   font-size: 0.82rem;
   font-family: var(--font-mono);
-  color: #a5b4fc;
+  color: #d4ff00;
 }
 
 .change-btn {
@@ -517,8 +528,8 @@ onBeforeUnmount(() => {
   flex: 1;
   padding: 0.35rem 0.75rem;
   font-size: 0.8rem;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--border-subtle);
+  background: #090b10;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   color: #fff;
   outline: none;
 }

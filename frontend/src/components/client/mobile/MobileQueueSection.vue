@@ -17,102 +17,80 @@ const emit = defineEmits<{
   (e: "removeVote", queueId: string): void;
   (e: "removeTrack", queueId: string): void;
 }>();
-
-const quickPickVibes = [
-  { label: "Sheila On 7", query: "Sheila On 7 Dan" },
-  { label: "Dewa 19", query: "Dewa 19 Kangen" },
-  { label: "Queen", query: "Queen Bohemian Rhapsody" },
-  { label: "Coldplay", query: "Coldplay Fix You" },
-  { label: "Bruno Mars", query: "Bruno Mars Just The Way You Are" },
-];
 </script>
 
 <template>
-  <div class="mobile-queue-section flex flex-col gap-3.5">
-    <!-- Compact Mobile Music Search CTA Pill -->
+  <div class="mobile-queue-section flex flex-col gap-3">
+    <!-- Compact Mobile Music Search CTA -->
     <button
-      class="w-full h-11 px-3.5 rounded-2xl glass-panel bg-white/[0.04] hover:bg-white/[0.07] border border-white/10 hover:border-indigo-500/40 flex items-center justify-between text-xs text-slate-300 transition-all cursor-pointer active:scale-[0.98] shadow-md group"
+      class="w-full h-11 px-3 rounded-xl bg-[#11141d] hover:bg-[#171b26] border-2 border-white/18 hover:border-[#d4ff00] flex items-center justify-between text-xs text-[#9ba3b8] transition-all cursor-pointer active:scale-[0.99] shadow-[3px_3px_0px_#000] group"
       title="Search songs, artists, or browse catalog"
       @click="emit('openCatalog', '')"
     >
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-7 h-7 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0 group-hover:scale-105 transition-transform shadow-[0_0_8px_rgba(99,102,241,0.25)]">
+        <div class="w-7 h-7 rounded-lg bg-[#d4ff00] text-[#090b10] flex items-center justify-center shrink-0">
           <UiIcon name="search" :size="13" :strokeWidth="2.4" />
         </div>
-        <span class="font-medium truncate text-slate-300 group-hover:text-white transition-colors">
-          Search music or artists...
+        <span class="font-medium truncate text-[#9ba3b8] group-hover:text-white transition-colors">
+          Search songs or artists...
         </span>
       </div>
 
-      <span class="glass-pill px-2.5 py-1 text-[11px] font-bold text-indigo-300 bg-indigo-500/15 border-indigo-400/35 flex items-center gap-1.5 shrink-0">
+      <span class="px-2 py-1 rounded-md text-[10px] font-display font-bold uppercase tracking-wider text-[#090b10] bg-[#00f0ff] flex items-center gap-1 shrink-0">
         <UiIcon name="sparkles" :size="11" />
-        <span>Browse</span>
+        <span>Catalog</span>
       </span>
     </button>
 
-    <!-- Live Democratic Queue & Vibe Station -->
+    <!-- Live Democratic Queue -->
     <section id="mobile-queue" class="flex flex-col gap-2.5">
-      <!-- Section Header -->
       <div class="flex items-center justify-between px-1">
         <div class="flex items-center gap-2">
-          <div class="w-6 h-6 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+          <div class="w-6 h-6 rounded-md bg-[#d4ff00]/15 border border-[#d4ff00]/40 flex items-center justify-center text-[#d4ff00]">
             <UiIcon name="list-music" :size="14" />
           </div>
-          <h3 class="text-xs sm:text-sm font-black tracking-tight text-white flex items-center gap-1.5">
-            <span>Antrean Playlist</span>
-            <span class="text-[10px] font-mono font-bold tabular-nums px-2 py-0.2 rounded-md bg-white/10 text-indigo-200 border border-white/10">
+          <h3 class="font-display text-xs sm:text-sm font-bold uppercase tracking-wide text-white flex items-center gap-1.5">
+            <span>Queue Playlist</span>
+            <span class="text-[10px] font-mono font-bold tabular-nums px-2 py-0.5 rounded bg-[#161a25] text-[#d4ff00] border border-[#d4ff00]/35">
               {{ queue.length }}
             </span>
           </h3>
         </div>
 
-        <span class="text-[10px] font-mono text-indigo-300 font-bold bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">
+        <span class="text-[10px] font-mono text-[#00f0ff] font-bold bg-[#161a25] px-2 py-0.5 rounded border border-[#00f0ff]/30">
           ▲ TAP TO VOTE
         </span>
       </div>
 
-      <!-- Empty State: Compact Vibe Station -->
+      <!-- Empty State -->
       <div
         v-if="queue.length === 0"
-        class="empty-queue-station glass-panel p-5 rounded-2xl flex flex-col items-center justify-center text-center gap-2.5 border-dashed border-white/15"
+        class="empty-queue-station bg-[#11141d] border-2 border-dashed border-white/20 p-5 rounded-xl flex flex-col items-center justify-center text-center gap-3 shadow-[4px_4px_0px_#000]"
       >
-        <div class="w-12 h-12 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shadow-inner">
-          <UiIcon name="disc" :size="26" strokeWidth="1.2" class="empty-disc-icon" />
+        <div class="w-12 h-12 rounded-xl bg-[#d4ff00] border-2 border-white flex items-center justify-center text-[#090b10] shadow-[2px_2px_0px_#000]">
+          <UiIcon name="disc" :size="26" strokeWidth="1.6" class="empty-disc-icon" />
         </div>
 
         <div class="flex flex-col gap-0.5 max-w-xs">
-          <h4 class="text-xs sm:text-sm font-black text-white tracking-tight">Antrean Masih Kosong 🎧</h4>
-          <p class="text-[11px] text-slate-400 leading-normal">
-            Pilih lagu hits rekomendasi Juke-chan di bawah ini:
+          <h4 class="font-display text-sm font-bold uppercase text-white tracking-wide">Queue Is Empty</h4>
+          <p class="text-[11px] text-[#9ba3b8] leading-normal">
+            Search for a song or browse the catalog to kick off the playlist.
           </p>
         </div>
 
-        <!-- Quick-Pick Vibe Chips -->
-        <div class="flex flex-wrap items-center justify-center gap-1.5 max-w-sm my-0.5">
-          <button
-            v-for="vibe in quickPickVibes"
-            :key="vibe.label"
-            class="glass-pill h-8 px-2.5 text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-indigo-500/20 active:scale-95 transition-all flex items-center gap-1 cursor-pointer shadow-sm"
-            @click="emit('openCatalog', vibe.query)"
-          >
-            <UiIcon name="plus" :size="10" />
-            <span>{{ vibe.label }}</span>
-          </button>
-        </div>
-
         <div class="flex items-center gap-2 pt-1">
-          <button class="btn-primary text-xs px-3.5 py-1.5 cursor-pointer shadow-md" @click="emit('openCatalog', '')">
+          <button class="btn-primary text-xs px-3.5 py-1.5 cursor-pointer" @click="emit('openCatalog', '')">
             <UiIcon name="search" :size="12" :strokeWidth="2.2" />
             <span>Search Music</span>
           </button>
-          <button class="btn-secondary text-xs px-3.5 py-1.5 cursor-pointer shadow-sm" @click="emit('openCatalog', '')">
+          <button class="btn-secondary text-xs px-3.5 py-1.5 cursor-pointer" @click="emit('openCatalog', '')">
             <UiIcon name="sparkles" :size="12" />
             <span>Catalog</span>
           </button>
         </div>
       </div>
 
-      <!-- Populated Queue with Vue Transition Group -->
+      <!-- Populated Queue -->
       <transition-group v-else name="list" tag="div" class="flex flex-col gap-2">
         <QueueCard
           v-for="item in queue"

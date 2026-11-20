@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { ref, onMounted, onBeforeUnmount } from "vue";
 import type { TriviaGameState } from "../../shared/types.ts";
 import UiIcon from "../UiIcon.vue";
 import PersonaGameCatalogView from "./PersonaGameCatalogView.vue";
@@ -18,6 +18,7 @@ const emit = defineEmits<{
   (e: "openRhythm"): void;
   (e: "openLeaderboard"): void;
   (e: "openLyricBomb"): void;
+  (e: "openBeatSprinter"): void;
 }>();
 
 const modalShellRef = ref<HTMLElement | null>(null);
@@ -36,84 +37,63 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleKeydown);
 });
-
-const isTriviaActive = computed(() => {
-  return props.triviaState && props.triviaState.status !== "idle";
-});
-
-const triviaPlayerCount = computed(() => {
-  if (!props.triviaState?.players) return 0;
-  return Object.keys(props.triviaState.players).length;
-});
 </script>
 
 <template>
   <Teleport to="body">
-    <transition name="p5-modal">
+    <transition name="zz-modal">
       <div
         v-if="isOpen"
         class="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 select-none overflow-y-auto"
       >
-        <!-- Hard Comic Backdrop with Speedlines -->
         <div
-          class="fixed inset-0 bg-black/85 backdrop-blur-md transition-opacity"
+          class="fixed inset-0 bg-[#090b10]/85 backdrop-blur-md transition-opacity"
           @click="emit('close')"
         >
-          <!-- Comic speedline gradient -->
-          <div class="absolute inset-0 opacity-20 p5-halftone-dots"></div>
+          <div class="absolute inset-0 opacity-20 zz-halftone"></div>
         </div>
 
-        <!-- Main Persona 5 Modal Shell -->
         <div
           ref="modalShellRef"
           role="dialog"
           aria-modal="true"
           aria-label="Arcade Minigame Center"
-          class="relative z-10 w-full max-w-3xl bg-[#0b0b14] border-4 border-white p-3.5 sm:p-6 flex flex-col gap-3.5 sm:gap-5 shadow-[6px_6px_0px_#000000] sm:shadow-[12px_12px_0px_#000000] my-auto"
-          style="transform: skewX(-1.5deg);"
+          class="relative z-10 w-full max-w-3xl bg-[#11141d] border-2 border-white/25 rounded-2xl p-4 sm:p-6 flex flex-col gap-4 shadow-[8px_8px_0px_#000000] my-auto"
         >
-          <!-- Red Slanted Corner Cutout / Accent Ribbon -->
-          <div
-            class="absolute -top-3.5 -left-2 sm:-top-4 sm:-left-4 bg-[#e60012] border-2 border-white px-3 sm:px-4 py-1 sm:py-1.5 font-black text-[11px] sm:text-sm text-white uppercase italic tracking-wider shadow-[3px_3px_0px_#000] sm:shadow-[4px_4px_0px_#000] z-20"
-            style="transform: skewX(-14deg) rotate(-2deg);"
-          >
-            ★ ARCADE.SYS // KATALOG GAME
-          </div>
-
-          <!-- Top Navigation & Title Bar -->
-          <div class="flex items-start sm:items-center justify-between gap-2.5 sm:gap-4 pt-2 sm:pt-3 border-b-2 border-white/20 pb-2.5 sm:pb-3">
-            <div class="flex flex-col min-w-0 flex-1">
-              <div class="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
-                <h2 class="text-base sm:text-2xl font-black italic uppercase text-white tracking-wider leading-tight">
-                  GAME CENTER
-                </h2>
-                <span class="text-[#00e5ff] text-[11px] sm:text-sm font-mono tracking-widest font-normal">
-                  [KATALOG_MINIGAME]
-                </span>
+          <div class="flex items-start sm:items-center justify-between gap-3 border-b border-white/12 pb-3">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <div class="w-10 h-10 rounded-xl bg-[#d4ff00] text-[#090b10] border border-white flex items-center justify-center shrink-0">
+                <UiIcon name="gamepad" :size="20" />
               </div>
-              <p class="text-[11px] sm:text-xs text-slate-400 font-medium line-clamp-2 mt-0.5 leading-snug">
-                Pilih game seru untuk dimainkan bersama rekan kantor secara langsung!
-              </p>
+              <div class="flex flex-col min-w-0">
+                <div class="flex flex-wrap items-baseline gap-2">
+                  <h2 class="font-display text-lg sm:text-xl font-bold uppercase text-white tracking-wide leading-tight">
+                    ARCADE // GAME CENTER
+                  </h2>
+                  <span class="text-[#00f0ff] text-[11px] font-mono tracking-wider">
+                    MINIGAME HUB
+                  </span>
+                </div>
+                <p class="text-[11px] sm:text-xs text-[#9ba3b8] line-clamp-1 mt-0.5">
+                  Pick a minigame to jump in live with the rest of the room!
+                </p>
+              </div>
             </div>
 
-            <!-- Controller Back Button Prompt (Always fully visible, shrink-0, compact on mobile) -->
             <button
               type="button"
-              class="shrink-0 h-8 sm:h-9 px-2.5 sm:px-3.5 bg-[#e60012] hover:bg-white text-white hover:text-black border-2 border-white font-black text-[11px] sm:text-xs uppercase flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[3px_3px_0px_#000] sm:shadow-[4px_4px_0px_#000]"
-              style="transform: skewX(-12deg);"
-              title="Tutup & Kembali (Esc)"
-              aria-label="Tutup & Kembali (Esc)"
+              class="shrink-0 h-8 sm:h-9 px-3 bg-[#161a25] hover:bg-[#ff3366] text-white border border-white/25 rounded-lg font-display font-bold text-xs uppercase flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+              title="Close & Return (Esc)"
+              aria-label="Close & Return (Esc)"
               @click="emit('close')"
             >
-              <span class="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border border-current flex items-center justify-center text-[9px] sm:text-[10px] font-black">O</span>
-              <span>BACK</span>
-              <span class="kbd-badge text-[9px] bg-black text-[#00e5ff] border-white/50 ml-0.5">ESC</span>
+              <span class="kbd-badge text-[9px]">ESC</span>
+              <UiIcon name="x" :size="14" />
             </button>
           </div>
 
-          <!-- Minigames Grid / Catalog Showcase -->
           <PersonaGameCatalogView
-            class="overflow-y-auto max-h-[70vh] pr-1"
+            class="overflow-y-auto max-h-[72vh] pr-1"
             :isDjOrHost="isDjOrHost"
             :triviaState="triviaState"
             :showOsuMode="showOsuMode"
@@ -121,6 +101,7 @@ const triviaPlayerCount = computed(() => {
             @openRhythm="emit('openRhythm'); emit('close')"
             @openLeaderboard="emit('openLeaderboard'); emit('close')"
             @openLyricBomb="emit('openLyricBomb'); emit('close')"
+            @openBeatSprinter="emit('openBeatSprinter'); emit('close')"
           />
         </div>
       </div>
@@ -129,14 +110,14 @@ const triviaPlayerCount = computed(() => {
 </template>
 
 <style scoped>
-.p5-modal-enter-active,
-.p5-modal-leave-active {
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+.zz-modal-enter-active,
+.zz-modal-leave-active {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.p5-modal-enter-from,
-.p5-modal-leave-to {
+.zz-modal-enter-from,
+.zz-modal-leave-to {
   opacity: 0;
-  transform: scale(0.96) translateY(12px);
+  transform: scale(0.96) translateY(10px);
 }
 </style>

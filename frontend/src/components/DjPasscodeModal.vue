@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
         </div>
         <button
           class="btn-icon close-btn flex items-center gap-1.5"
-          aria-label="Tutup modal passcode (Esc)"
+          aria-label="Close passcode modal (Esc)"
           @click="emit('close')"
         >
           <span class="kbd-badge text-[9px]">Esc</span>
@@ -150,9 +150,9 @@ onBeforeUnmount(() => {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(9, 11, 16, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   z-index: 1200;
   display: flex;
   align-items: center;
@@ -163,10 +163,10 @@ onBeforeUnmount(() => {
 .passcode-card {
   width: 100%;
   max-width: 420px;
-  border-radius: var(--radius-lg);
-  background: #0d1017;
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: #11141d;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 6px 6px 0px #000000;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -182,20 +182,19 @@ onBeforeUnmount(() => {
 .header-icon-wrap {
   width: 48px;
   height: 48px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: #161a25;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-secondary);
+  color: #d4ff00;
 }
 
 .header-icon-wrap.is-dj {
-  background: rgba(139, 92, 246, 0.2);
-  border-color: rgba(139, 92, 246, 0.4);
-  box-shadow: 0 0 20px -2px rgba(139, 92, 246, 0.4);
-  color: #c084fc;
+  background: rgba(0, 240, 255, 0.18);
+  border-color: #00f0ff;
+  color: #00f0ff;
 }
 
 .card-content {
@@ -206,9 +205,11 @@ onBeforeUnmount(() => {
 }
 
 .card-content h3 {
-  font-size: 1.2rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
   color: #fff;
   margin-bottom: 0.35rem;
 }
@@ -227,8 +228,8 @@ onBeforeUnmount(() => {
 
 .passcode-input {
   flex: 1;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #090b10;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
   outline: none;
   color: #fff;
   padding: 0.65rem 1rem;
@@ -237,8 +238,7 @@ onBeforeUnmount(() => {
 }
 
 .passcode-input:focus {
-  border-color: var(--accent-primary);
-  box-shadow: 0 0 12px -2px var(--accent-glow);
+  border-color: #d4ff00;
 }
 
 .unlock-btn {
@@ -251,7 +251,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  background: rgba(255, 255, 255, 0.02);
+  background: #161a25;
   margin-top: 0.35rem;
 }
 
@@ -274,12 +274,12 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 0.4rem;
   padding: 0.75rem 1rem;
-  background: rgba(139, 92, 246, 0.08);
-  border: 1px solid rgba(139, 92, 246, 0.25);
-  border-radius: var(--radius-md);
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  border-radius: 10px;
   font-size: 0.82rem;
-  color: #d8b4fe;
-  font-weight: 500;
+  color: #00f0ff;
+  font-weight: 600;
 }
 
 .perk-item {

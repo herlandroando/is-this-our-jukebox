@@ -94,6 +94,7 @@ export interface ServerState {
   tunnelMode?: string;
   triviaState?: import("./trivia/types.ts").TriviaGameState;
   lyricBombState?: import("./lyricbomb/types.ts").LyricBombState;
+  beatSprinterState?: import("./beatsprinter/types.ts").BeatSprinterState;
 }
 
 export type ClientMessage =
@@ -158,6 +159,28 @@ export type ClientMessage =
   | { type: "lyricbomb:skipSong"; token?: string }
   | { type: "lyricbomb:rematch"; token?: string }
   | { type: "lyricbomb:close"; token?: string }
+  // Beat Sprinter Game
+  | { type: "beatsprinter:create"; token?: string }
+  | { type: "beatsprinter:join" }
+  | { type: "beatsprinter:leave" }
+  | { type: "beatsprinter:ready"; isReady: boolean }
+  | { type: "beatsprinter:setHostPlaying"; isPlaying: boolean; token?: string }
+  | { type: "beatsprinter:setTotalRaces"; totalRaces: number; token?: string }
+  | { type: "beatsprinter:setAudioMode"; mode: "host" | "self" }
+  | { type: "beatsprinter:start"; token?: string }
+  | {
+      type: "beatsprinter:selectSong";
+      song: { videoId: string; title: string; artist: string; duration: number; thumbnail?: string };
+    }
+  | { type: "beatsprinter:randomSong" }
+  | { type: "beatsprinter:audioReady" }
+  | { type: "beatsprinter:gateResult"; submission: import("./beatsprinter/types.ts").BeatSprinterGateResultSubmission }
+  | { type: "beatsprinter:reportAudioIssue" }
+  | { type: "beatsprinter:skipSong"; token?: string }
+  | { type: "beatsprinter:nextRace"; token?: string }
+  | { type: "beatsprinter:rematch"; token?: string }
+  | { type: "beatsprinter:close"; token?: string }
+  | { type: "chat:send"; text: string }
   | { type: "ping" };
 
 export type ServerMessage =
@@ -245,4 +268,21 @@ export type ServerMessage =
       timeLeft: number;
     }
   | { type: "lyricbomb:closed" }
+  // Beat Sprinter Broadcasts
+  | { type: "beatsprinter:stateSync"; state: import("./beatsprinter/types.ts").BeatSprinterState }
+  | { type: "beatsprinter:lobbyCreated"; hostId: string }
+  | { type: "beatsprinter:closed" }
+  | { type: "chat:new"; message: ChatMessage }
   | { type: "youtubeAuthStatus"; status: import("./auth/youtubeLogin.ts").YouTubeCookieStatus };
+
+export interface ChatMessage {
+  id: number;
+  clientId?: string;
+  nickname: string;
+  role: MemberRole;
+  category: "chat" | "song" | "game" | "system";
+  type: string;
+  text: string;
+  metadata?: Record<string, any>;
+  createdAt: number;
+}

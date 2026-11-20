@@ -286,59 +286,59 @@ const activeLeadInIndex = computed(() => {
 // Reactive Juke-chan Navigator Commentary
 const navigatorSpeech = computed(() => {
   const state = lbState.value;
-  if (!state) return "Sistem Bom Lirik siap! Ayo berkumpul di arena!";
+  if (!state) return "Lyric Bomb is ready! Gather everyone in the lobby!";
 
   switch (state.status) {
     case "lobby":
       if (!myPlayer.value && isHost.value && !isHostPlaying.value) {
-        return "Mode Layar Kantor aktif! Menunggu rekan-rekan menekan SIAP sebelum bom dinyalakan!";
+        return "Room screen mode is active! Waiting for everyone to ready up before lighting the fuse!";
       }
       if (myPlayer.value?.isReady) {
-        return "Statusmu SIAP! Menunggu Host menyalakan sumbu bom pertama!";
+        return "You're locked in! Waiting for the Host to light the first fuse!";
       }
-      return "Pasang sabuk pengaman! Tekan tombol SIAP untuk ikut oper-operan Bom Lirik!";
+      return "Buckle up! Hit READY to join the Lyric Bomb pass-the-bomb frenzy!";
     case "picking_song":
       if (isPicker.value) {
-        return "Giliranmu memilih lagu! Pilih dari Office Playlist, Cari Lagu, atau tekan Surprise Me!";
+        return "Your turn to pick a track! Choose from the Room Playlist, search a song, or hit Surprise Me!";
       }
-      return `Menunggu ${pickerPlayer.value?.nickname || "rekan kita"} memilih lagu tantangan berikutnya...`;
+      return `Waiting for ${pickerPlayer.value?.nickname || "your teammate"} to pick the next track...`;
     case "song_loading":
-      return "Memvalidasi lirik tersinkronisasi dan menyiapkan sumbu bom...";
+      return "Verifying synced lyrics and arming the bomb fuse...";
     case "playing":
       if (isMyTurn.value) {
-        return " Giliranmu memegang bom! Dengarkan liriknya baik-baik sebelum musik berhenti mendadak!";
+        return "You're holding the bomb! Listen closely to the lyrics before the music cuts out!";
       }
-      return `Dengarkan musiknya! Sebentar lagi ${activePlayer.value?.nickname || "pemegang bom"} harus menyambung liriknya!`;
+      return `Listen up! ${activePlayer.value?.nickname || "The bomb holder"} is about to finish the next lyric line!`;
     case "defusing":
       if (showWrongPenaltyBanner.value) {
-        return "AWAS!! Urutan kata salah, sumbu bom berkurang -2 detik! Tetap tenang dan susun lagi!";
+        return "WATCH OUT!! Wrong word order costs -2 seconds! Stay cool and try again!";
       }
       if (isMyTurn.value) {
         if (isCriticalTime.value) {
-          return `KRITIS (${state.currentBombTimeLeft}d)!! Cepat ketuk kata berikutnya atau gunakan HINT sebelum meledak!`;
+          return `CRITICAL (${state.currentBombTimeLeft}s)!! Tap the next words fast or use a HINT before it blows!`;
         }
-        return "Musik berhenti! Ketuk kata-kata di bawah sesuai urutan lirik berikutnya!";
+        return "The beat stopped! Tap the words below in the exact lyric order!";
       }
       if (nextTurnPlayer.value?.id === myClientId.value) {
-        return `Bersiaplah! Setelah ${activePlayer.value?.nickname} selesai, bom akan dioper ke tanganmu!`;
+        return `Heads up! Once ${activePlayer.value?.nickname} defuses it, the bomb is coming straight to you!`;
       }
-      return `${activePlayer.value?.nickname} sedang menjinakkan bom! Jangan sampai meledak!`;
+      return `${activePlayer.value?.nickname} is defusing the bomb right now — don't let it blow!`;
     case "line_success":
       if (state.lastLifeGained) {
-        return `DEFUSED!! 3x STREAK DEFUSE (+1 NYAWA PULIH) & (+${state.lastPointsEarned || 300} pts)! Bom dioper!`;
+        return `DEFUSED!! 3x STREAK (+1 HEART RESTORED) & +${state.lastPointsEarned || 300} pts! Passing the bomb!`;
       }
-      return `DEFUSED!! Lirik terjawab tepat (+${state.lastPointsEarned || 300} pts)! Bom dioper ke pemain berikutnya!`;
+      return `DEFUSED!! Spot-on lyric (+${state.lastPointsEarned || 300} pts)! Bomb passed to the next player!`;
     case "exploded":
-      return `KABOOOM!! Bom meledak di tangan ${explodedPlayer.value?.nickname}! Nyawa berkurang -1 Hati!`;
+      return `KABOOOM!! The bomb went off in ${explodedPlayer.value?.nickname}'s hands! -1 Heart!`;
     case "song_survived":
-      return "LUAR BIASA!! Seluruh segmen lagu berhasil dijinakkan! Semua pemain hidup dapat Bonus Survival +1.000 Poin!";
+      return "INCREDIBLE!! Every segment defused! All surviving players earn a +1,000 pt Survival Bonus!";
     case "game_over":
       if (state.winnerPlayerId && state.players[state.winnerPlayerId]) {
-        return `MISSION COMPLETE!! Selamat kepada ${state.players[state.winnerPlayerId].nickname} yang bertahan sebagai juara!`;
+        return `MATCH COMPLETE!! Congrats to ${state.players[state.winnerPlayerId].nickname} — last survivor standing!`;
       }
-      return "Permainan selesai! Cek papan klasemen akhir dan tekan Main Lagi untuk rematch!";
+      return "Game over! Check the final standings and hit Play Again for a rematch!";
     default:
-      return "Bom Lirik siaga!";
+      return "Lyric Bomb standing by!";
   }
 });
 
@@ -720,7 +720,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     v-if="isOpen"
-    class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md select-none"
+    class="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-[#090b10]/90 backdrop-blur-md select-none"
   >
     <!-- Hidden Audio Player with precision timeupdate cutoff gating -->
     <audio
@@ -735,31 +735,30 @@ onBeforeUnmount(() => {
       role="dialog"
       aria-modal="true"
       aria-label="Lyric Bomb Minigame"
-      class="relative bg-[#10101c] border-2 border-white w-full max-w-4xl h-[93vh] max-h-[860px] flex flex-col rounded-3xl shadow-[10px_10px_0px_#000] overflow-hidden transition-all"
+      class="relative bg-[#11141d] border-y sm:border border-white/15 w-full max-w-4xl h-[100dvh] sm:h-[93vh] max-h-[100dvh] sm:max-h-[860px] flex flex-col rounded-none sm:rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden transition-all"
       :class="{
-        'ring-4 ring-rose-600': isMyTurn && lbState?.status === 'defusing',
+        'ring-2 ring-[#ff3366]': isMyTurn && lbState?.status === 'defusing',
         'animate-shake-wrong': isShakingWrong,
-        'animate-kaboom-shake border-rose-500 ring-8 ring-rose-600/60': isKaboomExploding,
+        'animate-kaboom-shake border-[#ff3366] ring-4 ring-[#ff3366]/60': isKaboomExploding,
       }"
-      style="transform: skewX(-1deg);"
     >
       <!-- HEADER -->
-      <div class="px-3.5 py-2.5 sm:px-6 sm:py-3.5 bg-[#18182a] border-b-2 border-white/20 flex items-center justify-between gap-2.5 shrink-0">
+      <div class="px-3.5 py-2.5 sm:px-6 sm:py-3.5 bg-[#161a25] border-b border-white/10 flex items-center justify-between gap-2.5 shrink-0">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#e60012] text-white flex items-center justify-center font-black border border-white text-lg sm:text-xl shadow-[2px_2px_0px_#000] shrink-0">
+          <div class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#ff3366]/20 border border-[#ff3366]/50 text-[#ff3366] flex items-center justify-center font-black text-lg sm:text-xl shrink-0">
             💣
           </div>
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <h1 class="text-sm sm:text-xl font-black italic uppercase tracking-wider text-white truncate">
-                LYRIC BOMB // BOM LIRIK
+              <h1 class="text-sm sm:text-xl font-black uppercase tracking-wider text-white truncate font-display">
+                LYRIC BOMB
               </h1>
-              <span class="px-2 py-0.5 bg-[#e60012] text-white text-[10px] font-black uppercase tracking-wider border border-white shrink-0" style="transform: skewX(-8deg);">
+              <span class="px-2 py-0.5 rounded bg-[#ff3366] text-white text-[10px] font-mono font-black uppercase tracking-wider shrink-0">
                 R{{ lbState?.roundNumber || 1 }}
               </span>
             </div>
-            <p class="text-[10px] sm:text-[11px] font-mono text-cyan-400 truncate">
-              {{ lbState?.status === 'lobby' ? 'LOBBY PERMAINAN' : 'SURVIVAL BOM WAKTU MUSIK' }}
+            <p class="text-[10px] sm:text-[11px] font-mono text-[#00f0ff] truncate">
+              {{ lbState?.status === 'lobby' ? 'GAME LOBBY' : 'TIMED LYRIC SURVIVAL' }}
             </p>
           </div>
         </div>
@@ -771,19 +770,19 @@ onBeforeUnmount(() => {
             v-if="isHost && isActiveSongPhase"
             type="button"
             @click="handleSkipSongByHost"
-            class="px-2.5 py-1.5 rounded-xl border text-xs font-mono font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
+            class="px-2.5 py-1.5 rounded-lg border text-xs font-mono font-black flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
             :class="
               audioIssueReports.length > 0
-                ? 'bg-amber-400 hover:bg-amber-300 text-black border-white animate-pulse shadow-[2px_2px_0px_#000]'
-                : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-400/60'
+                ? 'bg-[#ffb800] hover:bg-white text-[#090b10] border-[#ffb800] animate-pulse'
+                : 'bg-[#090b10] hover:bg-[#ffb800] text-[#ffb800] hover:text-[#090b10] border-[#ffb800]/50'
             "
-            title="Musik tidak keluar / rusak? Skip lagu ini dan pilih lagu baru tanpa mengurangi nyawa pemain"
+            title="No audio or broken clip? Skip to a new song without losing hearts"
           >
             <span>⏭️</span>
-            <span class="uppercase text-[10px] tracking-wider">Musik Gak Ada / Skip</span>
+            <span class="uppercase text-[10px] tracking-wider">No Audio / Skip</span>
             <span
               v-if="audioIssueReports.length > 0"
-              class="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[9px] font-black border border-white"
+              class="px-1.5 py-0.2 rounded-full bg-[#ff3366] text-white text-[9px] font-black"
             >
               {{ audioIssueReports.length }}!
             </span>
@@ -795,27 +794,27 @@ onBeforeUnmount(() => {
             type="button"
             :disabled="hasReportedAudioIssue"
             @click="handleReportAudioIssue"
-            class="px-2.5 py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
+            class="px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
             :class="
               hasReportedAudioIssue
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50 cursor-default'
-                : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-400/60'
+                ? 'bg-[#d4ff00]/15 text-[#d4ff00] border-[#d4ff00]/50 cursor-default'
+                : 'bg-[#090b10] hover:bg-[#ffb800] text-[#ffb800] hover:text-[#090b10] border-[#ffb800]/50'
             "
-            :title="hasReportedAudioIssue ? 'Alert sudah dikirim ke Host' : 'Kirim alert ke Host bahwa musik tidak terdengar'"
+            :title="hasReportedAudioIssue ? 'Report already sent to Host' : 'Let the Host know the music isn\'t playing'"
           >
             <span>{{ hasReportedAudioIssue ? '✓' : '🔇' }}</span>
             <span class="uppercase text-[10px] tracking-wider">
-              {{ hasReportedAudioIssue ? 'Dilaporkan ke Host' : 'Musik Gak Ada? Lapor Host' }}
+              {{ hasReportedAudioIssue ? 'Reported to Host' : 'No Audio? Alert Host' }}
             </span>
           </button>
 
           <!-- SFX Sound Toggle -->
           <button
             type="button"
-            :title="personaAudio.isSoundEnabled.value ? 'Matikan Suara SFX' : 'Nyalakan Suara SFX'"
+            :title="personaAudio.isSoundEnabled.value ? 'Mute Game SFX' : 'Unmute Game SFX'"
             @click="personaAudio.toggleSound()"
-            class="px-2.5 py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95 bg-black/50 hover:bg-white/10"
-            :class="personaAudio.isSoundEnabled.value ? 'text-amber-300 border-amber-400/40' : 'text-slate-400 border-white/20'"
+            class="px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 bg-[#090b10] hover:bg-white/10"
+            :class="personaAudio.isSoundEnabled.value ? 'text-[#d4ff00] border-[#d4ff00]/40' : 'text-slate-400 border-white/15'"
           >
             <span>{{ personaAudio.isSoundEnabled.value ? '🔊' : '🔇' }}</span>
             <span class="hidden sm:inline uppercase text-[10px] tracking-wider">{{ personaAudio.isSoundEnabled.value ? 'SFX ON' : 'SFX OFF' }}</span>
@@ -825,42 +824,42 @@ onBeforeUnmount(() => {
           <button
             v-if="!isHost"
             type="button"
-            class="px-2.5 py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
-            :class="isHeadsetEnabled ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400 hover:bg-cyan-500/30' : 'bg-black/50 text-slate-300 border-white/20 hover:bg-white/10'"
-            :title="isHeadsetEnabled ? 'Suara berputar di HP (Klik untuk ganti ke Speaker Host)' : 'Mendengarkan via Speaker Host (Klik untuk ganti ke HP)'"
+            class="px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+            :class="isHeadsetEnabled ? 'bg-[#00f0ff] text-[#090b10] border-[#00f0ff]' : 'bg-[#090b10] text-slate-300 border-white/15 hover:bg-white/10'"
+            :title="isHeadsetEnabled ? 'Playing on your device (Click to switch to Room Speakers)' : 'Listening on Room Speakers (Click to switch to your device)'"
             @click="toggleSpeakerChoice"
           >
             <span>{{ isHeadsetEnabled ? '🎧' : '📢' }}</span>
-            <span class="hidden sm:inline uppercase text-[10px] tracking-wider">{{ isHeadsetEnabled ? 'HP AUDIO' : 'HOST SPEAKER' }}</span>
+            <span class="hidden sm:inline uppercase text-[10px] tracking-wider">{{ isHeadsetEnabled ? 'THIS DEVICE' : 'ROOM AUDIO' }}</span>
           </button>
           <!-- Speaker Indicator (Host) -->
           <div
             v-else
-            class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/20 text-[10px] font-mono text-emerald-300 uppercase tracking-wider"
-            title="Komputer Host terhubung ke speaker utama ruangan"
+            class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#090b10] border border-white/15 text-[10px] font-mono text-[#d4ff00] uppercase tracking-wider"
+            title="Host device is connected to the main room speakers"
           >
             <span>🔊</span>
-            <span>SPEAKER RUANGAN</span>
+            <span>ROOM SPEAKERS</span>
           </div>
 
           <!-- Quick Sync Nudge Control -->
           <div
             v-if="lbState?.currentSong"
-            class="flex items-center gap-1 bg-black/50 px-2 py-1 rounded-xl border border-white/20 text-xs font-mono"
-            title="Kalibrasi timing lirik terhadap audio"
+            class="flex items-center gap-1 bg-[#090b10] px-2 py-1 rounded-lg border border-white/15 text-xs font-mono"
+            title="Calibrate lyric timing against audio"
           >
             <span class="text-slate-400 text-[9px] uppercase tracking-wider hidden md:inline">SYNC:</span>
             <button
               type="button"
               @click="adjustOffset(-0.25)"
               class="w-6 h-6 rounded bg-white/10 hover:bg-white/20 text-white font-black flex items-center justify-center cursor-pointer transition-colors"
-              title="Perlambat audio (-0.25s)"
+              title="Delay audio (-0.25s)"
             >
               -
             </button>
             <span
               class="px-1 text-[10px] sm:text-xs font-black min-w-8 text-center"
-              :class="userOffsetSec !== 0 ? 'text-amber-400' : 'text-slate-300'"
+              :class="userOffsetSec !== 0 ? 'text-[#ffb800]' : 'text-slate-300'"
             >
               {{ userOffsetSec > 0 ? `+${userOffsetSec}s` : `${userOffsetSec}s` }}
             </span>
@@ -868,7 +867,7 @@ onBeforeUnmount(() => {
               type="button"
               @click="adjustOffset(0.25)"
               class="w-6 h-6 rounded bg-white/10 hover:bg-white/20 text-white font-black flex items-center justify-center cursor-pointer transition-colors"
-              title="Percepat audio (+0.25s)"
+              title="Advance audio (+0.25s)"
             >
               +
             </button>
@@ -876,7 +875,7 @@ onBeforeUnmount(() => {
               v-if="userOffsetSec !== 0"
               type="button"
               @click="resetOffset"
-              class="text-[9px] text-slate-400 hover:text-amber-300 underline cursor-pointer ml-0.5"
+              class="text-[9px] text-slate-400 hover:text-[#d4ff00] underline cursor-pointer ml-0.5"
             >
               reset
             </button>
@@ -885,29 +884,29 @@ onBeforeUnmount(() => {
           <button
             type="button"
             @click="handleClose"
-            class="px-2.5 py-1.5 sm:px-3 bg-rose-600 hover:bg-rose-500 text-white font-black text-xs uppercase tracking-wider border border-white rounded-lg transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
-            :aria-label="isHost ? 'Tutup Game (Esc)' : 'Keluar dari Game (Esc)'"
+            class="px-2.5 py-1.5 sm:px-3 bg-[#ff3366]/15 hover:bg-[#ff3366] text-[#ff3366] hover:text-white font-black text-xs uppercase tracking-wider border border-[#ff3366]/40 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+            :aria-label="isHost ? 'Close Game (Esc)' : 'Leave Game (Esc)'"
           >
-            <span class="kbd-badge text-[9px] bg-black/60 text-white border-white/40">Esc</span>
+            <span class="kbd-badge text-[9px] bg-[#090b10] text-slate-300 border-white/20">Esc</span>
             <UiIcon name="x" class="w-4 h-4" />
-            <span class="hidden sm:inline">{{ isHost ? 'Tutup Game' : 'Keluar' }}</span>
+            <span class="hidden sm:inline">{{ isHost ? 'Close Game' : 'Leave' }}</span>
           </button>
         </div>
       </div>
 
       <!-- JUKE-CHAN NAVIGATOR COMMENTARY STRIP -->
-      <div class="px-3.5 py-2 sm:px-6 bg-[#131324] border-b border-white/15 flex items-center gap-3 shrink-0">
-        <div class="shrink-0">
-          <JukeChanMini sizeClasses="w-9 h-9 sm:w-10 sm:h-10" />
+      <div class="px-3.5 py-2 sm:px-6 bg-[#090b10]/70 border-b border-white/10 flex items-center gap-3 shrink-0">
+        <div class="shrink-0 w-9 h-9 sm:w-10 sm:h-10 rounded-lg overflow-hidden border border-[#00f0ff]/40 bg-[#161a25]">
+          <JukeChanMini sizeClasses="w-full h-full" />
         </div>
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-1.5">
-            <span class="px-1.5 py-0.5 bg-[#00e5ff] text-black text-[9px] font-black uppercase tracking-wider">
-              NAVI // JUKE-CHAN
+            <span class="px-1.5 py-0.5 rounded bg-[#00f0ff]/15 border border-[#00f0ff]/40 text-[#00f0ff] text-[9px] font-mono font-black uppercase tracking-wider">
+              HOST // JUKE-CHAN
             </span>
             <span
               v-if="myPlayer && myPlayer.score > 0"
-              class="text-[10px] font-mono font-bold text-amber-300"
+              class="text-[10px] font-mono font-bold text-[#ffb800]"
             >
               ★ {{ myPlayer.score.toLocaleString() }} PTS
               <template v-if="myPlayer.streak > 1"> · 🔥 x{{ myPlayer.streak }}</template>
@@ -920,55 +919,53 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- MAIN ARENA -->
-      <div class="flex-1 overflow-y-auto p-3.5 sm:p-6 flex flex-col justify-between gap-4">
+      <div class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 flex flex-col justify-between gap-3 sm:gap-4">
         <!-- Host Alert Banner when Players report missing audio -->
         <div
           v-if="isHost && isActiveSongPhase && audioIssueReports.length > 0"
-          class="p-2.5 bg-amber-400 border-2 border-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-[3px_3px_0px_#000] rounded-xl shrink-0"
-          style="transform: skewX(-1deg);"
+          class="p-2.5 bg-[#ffb800] text-[#090b10] flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl shrink-0"
         >
-          <div class="flex items-center gap-2 text-xs font-black text-black">
+          <div class="flex items-center gap-2 text-xs font-black">
             <span class="text-base">🔇</span>
             <span>
-              Alert Pemain ({{ audioIssueReports.map((r) => r.nickname).join(", ") }}): Musik tidak terdengar / rusak!
+              Player Alert ({{ audioIssueReports.map((r) => r.nickname).join(", ") }}): Audio isn't playing!
             </span>
           </div>
           <button
             type="button"
-            class="px-3 py-1.5 bg-[#e60012] hover:bg-rose-500 text-white font-black text-xs uppercase border border-white cursor-pointer shadow-[2px_2px_0px_#000] active:scale-95 rounded-lg shrink-0"
+            class="px-3 py-1.5 bg-[#090b10] hover:bg-white text-white hover:text-[#090b10] font-black text-xs uppercase cursor-pointer active:scale-95 rounded-lg shrink-0"
             @click="handleSkipSongByHost"
           >
-            ⏭️ Skip Lagu Ini Sekarang
+            ⏭️ Skip Track Now
           </button>
         </div>
 
         <!-- Autoplay Blocked Banner if applicable -->
         <div
           v-if="isAutoplayBlocked && shouldPlayAudio"
-          class="p-2.5 bg-[#e60012] border-2 border-white flex items-center justify-between gap-2 shadow-[3px_3px_0px_#000] animate-bounce rounded-xl shrink-0"
-          style="transform: skewX(-2deg);"
+          class="p-2.5 bg-[#ff3366] text-white flex items-center justify-between gap-2 animate-bounce rounded-xl shrink-0"
         >
-          <div class="flex items-center gap-2 text-xs font-black text-white">
+          <div class="flex items-center gap-2 text-xs font-black">
             <span>🔊</span>
-            <span>Audio tertahan browser! Ketuk untuk membunyikan suara musik:</span>
+            <span>Browser blocked autoplay! Tap to unmute the track:</span>
           </div>
           <button
             type="button"
-            class="px-3 py-1 bg-white text-black font-black text-xs uppercase border border-black cursor-pointer shadow-[2px_2px_0px_#000] active:scale-95 rounded shrink-0"
+            class="px-3 py-1 bg-white text-[#090b10] font-black text-xs uppercase cursor-pointer active:scale-95 rounded-lg shrink-0"
             @click="unblockAudio"
           >
-            Bunyikan Musik 🎵
+            Unmute Audio 🎵
           </button>
         </div>
 
         <!-- 1. LOBBY VIEW -->
         <div v-if="lbState?.status === 'lobby'" class="flex-1 flex flex-col justify-between gap-5 py-1">
           <div class="text-center space-y-2">
-            <h2 class="text-xl sm:text-2xl font-black italic uppercase text-white tracking-wide">
-              Menunggu Rekan Kantor Bergabung
+            <h2 class="text-xl sm:text-2xl font-black uppercase text-white tracking-wide font-display">
+              Waiting for Players to Join
             </h2>
             <p class="text-xs sm:text-sm text-slate-300 font-mono max-w-lg mx-auto">
-              Musik akan berhenti mendadak! Susun kata lirik berikutnya sebelum bom meledak di tanganmu!
+              The music will cut out mid-verse! Piece together the missing lyrics before the bomb explodes in your hands!
             </p>
 
             <!-- Host Participation Toggle & Bomb Starter Duration -->
@@ -978,19 +975,19 @@ onBeforeUnmount(() => {
                   type="button"
                   @click="handleToggleHostPlaying"
                   class="px-3.5 py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center gap-2 transition-all cursor-pointer"
-                  :class="isHostPlaying ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400' : 'bg-amber-500/20 text-amber-300 border-amber-400'"
+                  :class="isHostPlaying ? 'bg-[#d4ff00]/15 text-[#d4ff00] border-[#d4ff00]/50' : 'bg-[#ffb800]/15 text-[#ffb800] border-[#ffb800]/50'"
                 >
-                  <span>{{ isHostPlaying ? '🎮 Host Ikut Bermain (Peserta)' : '📺 Host Mode Layar / Speaker Ruangan (Spectator)' }}</span>
-                  <span class="px-1.5 py-0.5 rounded bg-white/10 text-[10px] text-white uppercase">Ubah</span>
+                  <span>{{ isHostPlaying ? '🎮 Host Playing Along (Player)' : '📺 Host Screen / Room Speakers Only (Spectator)' }}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/10 text-[10px] text-white uppercase">Switch</span>
                 </button>
               </div>
 
               <!-- Starter Bomb Timer Setting -->
-              <div class="bg-black/50 border border-white/15 px-3.5 py-2 rounded-2xl flex flex-wrap items-center justify-center gap-2.5 shadow-inner">
+              <div class="bg-[#090b10] border border-white/15 px-3.5 py-2 rounded-xl flex flex-wrap items-center justify-center gap-2.5">
                 <div class="flex items-center gap-1.5">
                   <span class="text-xs">⏱️</span>
-                  <span class="text-[10px] sm:text-[11px] font-mono text-slate-300 uppercase tracking-wider">Durasi Bom Awal:</span>
-                  <span class="text-xs sm:text-sm font-black font-mono text-rose-400">
+                  <span class="text-[10px] sm:text-[11px] font-mono text-slate-300 uppercase tracking-wider">Starting Fuse:</span>
+                  <span class="text-xs sm:text-sm font-black font-mono text-[#ff3366]">
                     {{ lbState?.startingBombDuration ?? 18 }}s
                   </span>
                 </div>
@@ -1006,21 +1003,21 @@ onBeforeUnmount(() => {
                       class="px-2 py-0.5 rounded-lg border text-[10px] font-mono font-black transition-all cursor-pointer"
                       :class="
                         (lbState?.startingBombDuration ?? 18) === dur
-                          ? 'bg-[#e60012] text-white border-white shadow-[1px_1px_0px_#000]'
-                          : 'bg-white/5 text-slate-400 border-white/20 hover:bg-white/15'
+                          ? 'bg-[#ff3366] text-white border-[#ff3366]'
+                          : 'bg-[#161a25] text-slate-400 border-white/15 hover:text-white'
                       "
                     >
                       {{ dur }}s
                     </button>
                   </div>
 
-                  <div class="flex items-center gap-1 ml-0.5 border-l border-white/20 pl-1.5">
+                  <div class="flex items-center gap-1 ml-0.5 border-l border-white/15 pl-1.5">
                     <button
                       type="button"
                       :disabled="(lbState?.startingBombDuration ?? 18) <= 10"
                       @click="handleAdjustStartingDuration(-1)"
-                      class="w-5 h-5 rounded bg-white/10 hover:bg-white/20 disabled:opacity-30 text-white font-mono font-black text-xs flex items-center justify-center border border-white/20 cursor-pointer active:scale-95"
-                      title="-1 detik"
+                      class="w-5 h-5 rounded bg-[#161a25] hover:bg-white/20 disabled:opacity-30 text-white font-mono font-black text-xs flex items-center justify-center border border-white/15 cursor-pointer active:scale-95"
+                      title="-1 second"
                     >
                       -
                     </button>
@@ -1028,8 +1025,8 @@ onBeforeUnmount(() => {
                       type="button"
                       :disabled="(lbState?.startingBombDuration ?? 18) >= 40"
                       @click="handleAdjustStartingDuration(1)"
-                      class="w-5 h-5 rounded bg-white/10 hover:bg-white/20 disabled:opacity-30 text-white font-mono font-black text-xs flex items-center justify-center border border-white/20 cursor-pointer active:scale-95"
-                      title="+1 detik"
+                      class="w-5 h-5 rounded bg-[#161a25] hover:bg-white/20 disabled:opacity-30 text-white font-mono font-black text-xs flex items-center justify-center border border-white/15 cursor-pointer active:scale-95"
+                      title="+1 second"
                     >
                       +
                     </button>
@@ -1037,8 +1034,8 @@ onBeforeUnmount(() => {
                 </div>
 
                 <!-- Non-host Client view -->
-                <div v-else class="text-[10px] font-mono text-cyan-400">
-                  (Diatur Host)
+                <div v-else class="text-[10px] font-mono text-[#00f0ff]">
+                  (Set by Host)
                 </div>
               </div>
             </div>
@@ -1049,28 +1046,28 @@ onBeforeUnmount(() => {
             <div
               v-for="p in playerList"
               :key="p.id"
-              class="bg-[#18182c] border-2 p-3 rounded-2xl flex flex-col items-center gap-2 text-center transition-all shadow-sm"
-              :class="p.isReady ? 'border-emerald-400 bg-emerald-950/20' : 'border-white/30'"
+              class="bg-[#161a25] border p-3 rounded-xl flex flex-col items-center gap-2 text-center transition-all"
+              :class="p.isReady ? 'border-[#d4ff00]/60 bg-[#d4ff00]/8' : 'border-white/15'"
             >
-              <div class="w-11 h-11 rounded-full bg-slate-800 border-2 border-white/50 flex items-center justify-center text-base font-black text-white">
+              <div class="w-11 h-11 rounded-full bg-[#090b10] border border-white/25 flex items-center justify-center text-base font-black text-white">
                 {{ p.nickname.slice(0, 2).toUpperCase() }}
               </div>
               <div class="w-full">
                 <h4 class="text-xs font-black text-white truncate">{{ p.nickname }}</h4>
                 <div class="flex justify-center gap-1 mt-1 text-xs">
-                  <span v-for="i in p.hp" :key="i" class="text-rose-500">❤️</span>
+                  <span v-for="i in p.hp" :key="i" class="text-[#ff3366]">❤️</span>
                 </div>
               </div>
               <span
-                class="px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase border"
-                :class="p.isReady ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400' : 'bg-slate-700/40 text-slate-400 border-slate-600'"
+                class="px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase"
+                :class="p.isReady ? 'bg-[#d4ff00] text-[#090b10]' : 'bg-[#090b10] text-slate-400 border border-white/15'"
               >
-                {{ p.isReady ? 'SIAP' : 'BELUM SIAP' }}
+                {{ p.isReady ? 'READY' : 'NOT READY' }}
               </span>
             </div>
           </div>
           <div v-else class="py-8 text-center text-slate-400 font-mono text-xs">
-            Belum ada peserta di arena. Scan QR atau klik tombol Gabung di bawah!
+            No one is in the lobby yet. Scan the QR or hit Join Arena below!
           </div>
 
           <!-- Actions -->
@@ -1079,18 +1076,18 @@ onBeforeUnmount(() => {
               v-if="myPlayer"
               type="button"
               @click="handleToggleReady"
-              class="w-full sm:w-auto px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider border-2 border-white transition-all shadow-sm cursor-pointer"
-              :class="myPlayer.isReady ? 'bg-amber-500 hover:bg-amber-400 text-black' : 'bg-emerald-500 hover:bg-emerald-400 text-black'"
+              class="w-full sm:w-auto px-6 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider transition-all cursor-pointer"
+              :class="myPlayer.isReady ? 'bg-[#ffb800] hover:bg-white text-[#090b10]' : 'bg-[#d4ff00] hover:bg-white text-[#090b10]'"
             >
-              {{ myPlayer.isReady ? 'Batal Siap' : 'Saya Siap! ✓' }}
+              {{ myPlayer.isReady ? 'Unready' : "I'm Ready! ✓" }}
             </button>
             <button
               v-else-if="!isHost"
               type="button"
               @click="handleJoinFromModal"
-              class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-black text-xs uppercase tracking-wider border-2 border-white transition-all shadow-[4px_4px_0px_#000] cursor-pointer"
+              class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#00f0ff] hover:bg-white text-[#090b10] font-black text-xs uppercase tracking-wider transition-all cursor-pointer"
             >
-              Gabung Arena Sekarang! 🔥
+              Join Match Now! 🔥
             </button>
 
             <button
@@ -1098,9 +1095,9 @@ onBeforeUnmount(() => {
               type="button"
               :disabled="playerList.length < 1"
               @click="handleStartGame"
-              class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#e60012] hover:bg-rose-500 disabled:opacity-40 text-white font-black text-xs uppercase tracking-wider border-2 border-white transition-all shadow-[4px_4px_0px_#000] cursor-pointer"
+              class="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-[#ff3366] hover:bg-white disabled:opacity-40 text-white hover:text-[#090b10] font-black text-xs uppercase tracking-wider transition-all cursor-pointer"
             >
-              Mulai Game Bom Lirik 🔥 ({{ playerList.length }} Pemain)
+              Start Lyric Bomb 🔥 ({{ playerList.length }} Players)
             </button>
           </div>
         </div>
@@ -1108,32 +1105,32 @@ onBeforeUnmount(() => {
         <!-- 2. PICKING SONG VIEW -->
         <div v-else-if="lbState?.status === 'picking_song' || lbState?.status === 'song_loading'" class="flex-1 flex flex-col items-center justify-center text-center gap-5 py-4">
           <div class="relative">
-            <div class="w-20 h-20 rounded-2xl bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-4xl animate-bounce">
+            <div class="w-20 h-20 rounded-2xl bg-[#ffb800]/15 border border-[#ffb800]/50 flex items-center justify-center text-4xl animate-bounce">
               🎵
             </div>
             <span
               v-if="lbState?.pickerTimeLeft != null"
-              class="absolute -bottom-2 -right-3 px-2 py-0.5 rounded-lg bg-[#e60012] border border-white text-white font-mono font-black text-xs shadow-sm"
+              class="absolute -bottom-2 -right-3 px-2 py-0.5 rounded-lg bg-[#ff3366] text-white font-mono font-black text-xs"
             >
               {{ lbState.pickerTimeLeft }}s
             </span>
             <span
               v-else-if="lbState?.status === 'picking_song'"
-              class="absolute -bottom-2 -right-3 px-2 py-0.5 rounded-lg bg-cyan-400 border border-white text-black font-mono font-black text-[10px] shadow-sm uppercase tracking-wide"
+              class="absolute -bottom-2 -right-3 px-2 py-0.5 rounded-lg bg-[#00f0ff] text-[#090b10] font-mono font-black text-[10px] uppercase tracking-wide"
             >
               DJ PICK
             </span>
           </div>
 
           <div class="space-y-2 max-w-md">
-            <h3 class="text-xl font-black italic uppercase text-white">
-              Ronde {{ lbState?.roundNumber }} — Saatnya Memilih Lagu!
+            <h3 class="text-xl font-black uppercase text-white font-display">
+              Round {{ lbState?.roundNumber }} // Song Selection!
             </h3>
-            <p v-if="isPicker" class="text-sm text-cyan-300 font-mono">
-              Kamu terpilih memilih lagu! Pilih dari Office Playlist, Cari Lagu Baru, atau biarkan sistem memilih acak.
+            <p v-if="isPicker" class="text-sm text-[#00f0ff] font-mono">
+              It's your turn to pick a track! Choose from the Room Playlist, search a song, or let us surprise you.
             </p>
             <p v-else class="text-sm text-slate-400 font-mono">
-              Menunggu <span class="text-white font-black">{{ pickerPlayer?.nickname || 'rekan kantor' }}</span> menentukan lagu...
+              Waiting for <span class="text-white font-black">{{ pickerPlayer?.nickname || 'the picker' }}</span> to choose a song...
             </p>
           </div>
 
@@ -1141,17 +1138,17 @@ onBeforeUnmount(() => {
             <button
               type="button"
               @click="isSongPickerOpen = true"
-              class="px-7 py-3 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-black font-black text-xs sm:text-sm uppercase tracking-wider border-2 border-white shadow-[5px_5px_0px_#000] transition-all cursor-pointer active:scale-95"
+              class="px-7 py-3 rounded-xl bg-[#00f0ff] hover:bg-white text-[#090b10] font-black text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer active:scale-95"
             >
-              PILIH LAGU SEKARANG 🔍
+              PICK A SONG NOW 🔍
             </button>
 
             <button
               type="button"
               @click="handleRandomSong"
-              class="px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-black font-black text-xs sm:text-sm uppercase tracking-wider border-2 border-white shadow-[5px_5px_0px_#000] transition-all cursor-pointer active:scale-95"
+              class="px-5 py-3 rounded-xl bg-[#d4ff00] hover:bg-white text-[#090b10] font-black text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer active:scale-95"
             >
-              🎲 SURPRISE ME (ACAK)
+              🎲 SURPRISE ME (RANDOM)
             </button>
           </div>
 
@@ -1160,20 +1157,20 @@ onBeforeUnmount(() => {
             <button
               type="button"
               @click="handleRandomSong"
-              class="px-6 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-black font-black text-xs sm:text-sm uppercase tracking-wider border-2 border-white shadow-[4px_4px_0px_#000] transition-all cursor-pointer active:scale-95 flex items-center gap-2"
+              class="px-6 py-2.5 rounded-xl bg-[#ffb800] hover:bg-white text-[#090b10] font-black text-xs sm:text-sm uppercase tracking-wider transition-all cursor-pointer active:scale-95 flex items-center gap-2"
             >
               <span>🎲</span>
-              <span>Paksa Acak Lagu (Host DJ)</span>
+              <span>Force Random Song (Host DJ)</span>
             </button>
             <p class="text-[11px] text-slate-400 font-mono">
-              Tekan jika {{ pickerPlayer?.nickname || 'pemilih lagu' }} terlalu lama menentukan lagu.
+              Click if {{ pickerPlayer?.nickname || 'the picker' }} is taking too long to pick a track.
             </p>
           </div>
 
-          <div v-if="lbState?.status === 'song_loading'" class="flex flex-col items-center gap-2 text-cyan-400 font-mono text-xs">
+          <div v-if="lbState?.status === 'song_loading'" class="flex flex-col items-center gap-2 text-[#00f0ff] font-mono text-xs">
             <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
-              <span>Memvalidasi lirik & menyiapkan buffer audio...</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-[#00f0ff] animate-ping"></span>
+              <span>Verifying lyrics &amp; buffering audio...</span>
             </div>
           </div>
         </div>
@@ -1181,24 +1178,24 @@ onBeforeUnmount(() => {
         <!-- 3. ACTIVE GAMEPLAY: PLAYING / DEFUSING / LINE SUCCESS -->
         <div v-else-if="lbState?.status === 'playing' || lbState?.status === 'defusing' || lbState?.status === 'line_success'" class="flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-hidden">
           <!-- Top Song & Turn-Order Conveyor HUD -->
-          <div class="bg-[#181828] border-2 border-white/20 p-2.5 sm:p-3.5 rounded-2xl space-y-2 shrink-0">
+          <div class="bg-[#161a25] border border-white/15 p-3 rounded-xl space-y-2 shrink-0">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div class="flex items-center gap-3 overflow-hidden">
                 <img
                   v-if="lbState?.currentSong?.albumArt"
                   :src="lbState.currentSong.albumArt"
-                  class="w-11 h-11 rounded-xl object-cover border border-white/20 shrink-0"
+                  class="w-11 h-11 rounded-lg object-cover border border-white/15 shrink-0"
                 />
                 <div class="overflow-hidden">
                   <div class="flex items-center gap-2">
-                    <span class="text-[10px] font-mono text-cyan-400 uppercase">
-                      SEGMEN {{ (lbState?.currentSegmentIndex || 0) + 1 }} / {{ lbState?.currentSong?.segments.length || 1 }}
+                    <span class="text-[10px] font-mono text-[#00f0ff] uppercase font-bold">
+                      SEGMENT {{ (lbState?.currentSegmentIndex || 0) + 1 }} / {{ lbState?.currentSong?.segments.length || 1 }}
                     </span>
                     <span
                       v-if="isAudioBuffering && lbState?.status === 'playing'"
-                      class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 animate-pulse"
+                      class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#ffb800]/15 text-[#ffb800] border border-[#ffb800]/40 animate-pulse"
                     >
-                      Menyelaraskan Audio...
+                      Syncing Audio...
                     </span>
                   </div>
                   <h4 class="text-sm sm:text-base font-black text-white truncate">{{ lbState?.currentSong?.title }}</h4>
@@ -1206,19 +1203,19 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <!-- Spotlight Pemegang Bom & Next in Line -->
-              <div class="flex items-center gap-2 bg-black/40 px-3 py-2 rounded-xl border border-white/10 shrink-0">
+              <!-- Bomb Holder & Next Up Spotlight -->
+              <div class="flex items-center gap-2.5 bg-[#090b10] px-3 py-2 rounded-xl border border-white/10 shrink-0">
                 <div class="flex flex-col text-right">
-                  <span class="text-[9px] font-mono uppercase text-slate-400">PEMEGANG BOM:</span>
-                  <span class="text-xs sm:text-sm font-black text-white" :class="isMyTurn ? 'text-rose-400 animate-pulse' : ''">
-                    {{ isMyTurn ? '🔥 KAMU SENDIRI!' : activePlayer?.nickname }}
+                  <span class="text-[9px] font-mono uppercase text-slate-400">HOLDING THE BOMB:</span>
+                  <span class="text-xs sm:text-sm font-black text-white" :class="isMyTurn ? 'text-[#ff3366] animate-pulse' : ''">
+                    {{ isMyTurn ? '🔥 YOU!' : activePlayer?.nickname }}
                   </span>
-                  <span v-if="nextTurnPlayer" class="text-[10px] font-mono text-cyan-300">
-                    Next → {{ nextTurnPlayer.id === myClientId ? 'KAMU!' : nextTurnPlayer.nickname }}
+                  <span v-if="nextTurnPlayer" class="text-[10px] font-mono text-[#00f0ff]">
+                    Next → {{ nextTurnPlayer.id === myClientId ? 'YOU!' : nextTurnPlayer.nickname }}
                   </span>
                 </div>
                 <div
-                  class="w-9 h-9 rounded-full bg-rose-600 border border-white flex items-center justify-center font-black text-white text-sm"
+                  class="w-9 h-9 rounded-full bg-[#ff3366] flex items-center justify-center font-black text-white text-sm"
                   :class="lbState?.status === 'defusing' ? 'animate-bounce' : ''"
                 >
                   💣
@@ -1227,21 +1224,21 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Turn-Order Conveyor Pills -->
-            <div class="flex items-center gap-1.5 overflow-x-auto pt-1 border-t border-white/10">
-              <span class="text-[9px] font-mono uppercase text-slate-400 shrink-0 mr-1">URUTAN GILIRAN:</span>
+            <div class="flex items-center gap-1.5 overflow-x-auto pt-1.5 border-t border-white/10">
+              <span class="text-[9px] font-mono uppercase text-slate-400 shrink-0 mr-1">TURN ORDER:</span>
               <template v-for="(p, idx) in turnOrderPlayers" :key="p.id">
                 <div
-                  class="px-2.5 py-1 rounded-xl border text-[11px] font-mono flex items-center gap-1.5 shrink-0 transition-all"
+                  class="px-2.5 py-1 rounded-lg border text-[11px] font-mono flex items-center gap-1.5 shrink-0 transition-all"
                   :class="
                     p.id === lbState?.activePlayerId
-                      ? 'bg-[#e60012] text-white border-white font-black shadow-[2px_2px_0px_#000]'
-                      : 'bg-black/40 text-slate-300 border-white/15'
+                      ? 'bg-[#ff3366] text-white border-[#ff3366] font-black'
+                      : 'bg-[#090b10] text-slate-300 border-white/10'
                   "
                 >
                   <span v-if="p.id === lbState?.activePlayerId">💣</span>
                   <span class="truncate max-w-24">{{ p.nickname }}</span>
                   <span class="text-[10px]">{{ '❤️'.repeat(p.hp) }}</span>
-                  <span v-if="p.streak > 1" class="text-[9px] text-amber-300 font-black">🔥x{{ p.streak }}</span>
+                  <span v-if="p.streak > 1" class="text-[9px] text-[#ffb800] font-black">🔥x{{ p.streak }}</span>
                 </div>
                 <span v-if="idx < turnOrderPlayers.length - 1" class="text-slate-500 text-xs font-black shrink-0">→</span>
               </template>
@@ -1251,23 +1248,23 @@ onBeforeUnmount(() => {
           <!-- Bomb Timer & Fuse Bar Gauge -->
           <div class="flex flex-col items-center justify-center py-1 relative">
             <div
-              class="w-full max-w-md relative flex flex-col items-center justify-center px-6 py-4 rounded-3xl border-2 transition-all shadow-[6px_6px_0px_#000]"
+              class="w-full max-w-md relative flex flex-col items-center justify-center px-6 py-4 rounded-2xl border transition-all"
               :class="
                 isCriticalTime
-                  ? 'bg-rose-950/70 border-rose-400 scale-105'
+                  ? 'bg-[#ff3366]/15 border-[#ff3366] scale-105'
                   : lbState?.status === 'defusing'
-                  ? 'bg-rose-950/40 border-rose-500'
-                  : 'bg-[#18182a] border-white/20'
+                  ? 'bg-[#ff3366]/10 border-[#ff3366]/60'
+                  : 'bg-[#161a25] border-white/15'
               "
             >
               <div class="flex items-center gap-2">
                 <span class="text-[10px] sm:text-[11px] font-mono uppercase tracking-widest text-slate-300">
                   {{
                     lbState?.status === 'playing'
-                      ? '🎧 DENGARKAN LIRIK PENGANTAR...'
+                      ? '🎧 LISTEN TO LEAD-IN LYRICS...'
                       : lbState?.status === 'line_success'
-                      ? '✨ BOM BERHASIL DIJINAKKAN!'
-                      : '⏱️ WAKTU MENYUSUN KATA'
+                      ? '✨ BOMB DEFUSED!'
+                      : '⏱️ DEFUSE TIMER'
                   }}
                 </span>
               </div>
@@ -1276,11 +1273,11 @@ onBeforeUnmount(() => {
                 class="text-4xl sm:text-5xl font-black font-mono tracking-tighter my-0.5"
                 :class="
                   isCriticalTime
-                    ? 'text-rose-400 animate-pulse'
+                    ? 'text-[#ff3366] animate-pulse'
                     : lbState?.status === 'defusing'
-                    ? 'text-rose-300'
+                    ? 'text-[#ff3366]'
                     : lbState?.status === 'line_success'
-                    ? 'text-emerald-400'
+                    ? 'text-[#d4ff00]'
                     : 'text-white'
                 "
               >
@@ -1288,15 +1285,15 @@ onBeforeUnmount(() => {
               </div>
 
               <!-- Dynamic Bomb Fuse Progress Bar -->
-              <div class="w-full h-2.5 bg-black/60 rounded-full overflow-hidden border border-white/20 mt-1.5">
+              <div class="w-full h-2.5 bg-[#090b10] rounded-full overflow-hidden border border-white/15 mt-1.5">
                 <div
                   class="h-full transition-all duration-300 rounded-full"
                   :class="
                     bombFusePercent <= 28
-                      ? 'bg-[#e60012]'
+                      ? 'bg-[#ff3366]'
                       : bombFusePercent <= 55
-                      ? 'bg-amber-400'
-                      : 'bg-[#00e5ff]'
+                      ? 'bg-[#ffb800]'
+                      : 'bg-[#00f0ff]'
                   "
                   :style="{ width: `${bombFusePercent}%` }"
                 ></div>
@@ -1305,22 +1302,22 @@ onBeforeUnmount(() => {
               <!-- Wrong Tap Penalty Floating Alert -->
               <div
                 v-if="showWrongPenaltyBanner"
-                class="mt-2 px-3 py-0.5 rounded-full bg-[#e60012] border border-white text-white text-[11px] font-black uppercase tracking-wider animate-bounce"
+                class="mt-2 px-3 py-0.5 rounded-full bg-[#ff3366] text-white text-[11px] font-black uppercase tracking-wider animate-bounce"
               >
-                ⚠️ SALAH URUTAN! -{{ lbState?.lastWrongTap?.penaltySec || 2 }} DETIK!
+                ⚠️ WRONG ORDER! -{{ lbState?.lastWrongTap?.penaltySec || 2 }} SECONDS!
               </div>
             </div>
           </div>
 
           <!-- Karaoke Display (Timed Lead-in Context + Target Mystery Line) -->
-          <div class="bg-[#141424] border-2 border-white/30 p-3 sm:p-4 rounded-2xl text-center space-y-2.5 shadow-inner max-h-[38vh] sm:max-h-[290px] overflow-y-auto pr-1 custom-scrollbar">
+          <div class="bg-[#090b10] border border-white/15 p-3 sm:p-4 rounded-xl text-center space-y-2.5 max-h-[38vh] sm:max-h-[290px] overflow-y-auto pr-1 custom-scrollbar">
             <!-- Timed Lead-in lines -->
             <div
               v-if="currentSegment?.leadInLines && currentSegment.leadInLines.length > 0"
               class="space-y-1.5 mb-2 border-b border-white/10 pb-2.5"
             >
-              <span class="text-[9px] font-mono text-cyan-400 uppercase tracking-widest block">
-                LIRIK PENGANTAR (KARAOKE SYNC):
+              <span class="text-[9px] font-mono text-[#00f0ff] uppercase tracking-widest block">
+                LEAD-IN LYRICS (KARAOKE SYNC):
               </span>
               <div
                 v-for="(line, idx) in currentSegment.leadInLines"
@@ -1328,12 +1325,12 @@ onBeforeUnmount(() => {
                 class="transition-all duration-200 px-2 py-0.5 rounded-lg"
                 :class="
                   lbState?.status === 'playing' && idx === activeLeadInIndex
-                    ? 'text-white font-black text-sm sm:text-base bg-cyan-500/15 border border-cyan-400/30 scale-[1.01]'
+                    ? 'text-[#d4ff00] font-black text-sm sm:text-base bg-[#d4ff00]/10 border border-[#d4ff00]/30 scale-[1.01]'
                     : 'text-slate-400 text-xs sm:text-sm italic opacity-75'
                 "
               >
                 <p>"{{ line.text }}"</p>
-                <p v-if="line.romaji && line.romaji !== line.text" class="text-[11px] font-mono text-cyan-300 not-italic">
+                <p v-if="line.romaji && line.romaji !== line.text" class="text-[11px] font-mono text-[#00f0ff] not-italic">
                   {{ line.romaji }}
                 </p>
               </div>
@@ -1342,8 +1339,8 @@ onBeforeUnmount(() => {
               v-else-if="currentSegment?.leadInTexts && currentSegment.leadInTexts.length > 0"
               class="space-y-1 mb-2 opacity-80 text-xs sm:text-sm text-slate-300 font-medium italic border-b border-white/10 pb-2"
             >
-              <span class="text-[9px] font-mono text-cyan-400 uppercase tracking-widest block not-italic">
-                LIRIK YANG BARU DINYANYIKAN:
+              <span class="text-[9px] font-mono text-[#00f0ff] uppercase tracking-widest block not-italic">
+                JUST SUNG:
               </span>
               <p v-for="(txt, idx) in currentSegment.leadInTexts" :key="idx">
                 "{{ txt }}"
@@ -1352,14 +1349,14 @@ onBeforeUnmount(() => {
 
             <!-- Target Cliffhanger line / Answer Slots -->
             <div class="space-y-1.5">
-              <span class="text-[10px] font-mono text-rose-400 uppercase tracking-wider font-bold block">
-                {{ lbState?.status === 'line_success' ? 'LIRIK BERHASIL DIJAWAB:' : 'SAMBUNGAN LIRIK BERIKUTNYA:' }}
+              <span class="text-[10px] font-mono text-[#ff3366] uppercase tracking-wider font-bold block">
+                {{ lbState?.status === 'line_success' ? 'SOLVED LYRIC LINE:' : 'NEXT LYRIC LINE:' }}
               </span>
 
-              <!-- Subtitle script context (e.g. original Kanji when chips use Romaji, or translation) -->
+              <!-- Subtitle script context -->
               <p
                 v-if="currentSegment?.targetDisplayScript && lbState?.status !== 'playing'"
-                class="text-xs font-mono text-cyan-300"
+                class="text-xs font-mono text-[#00f0ff]"
               >
                 {{ currentSegment.targetDisplayScript }}
               </p>
@@ -1371,18 +1368,18 @@ onBeforeUnmount(() => {
               </p>
 
               <div v-if="lbState?.status === 'line_success'" class="space-y-1.5 max-h-24 overflow-y-auto px-1 custom-scrollbar">
-                <div class="text-lg sm:text-xl font-black text-emerald-400 animate-bounce">
+                <div class="text-lg sm:text-xl font-black text-[#d4ff00] animate-bounce">
                   ✓ {{ currentSegment?.targetOriginalText }}
                 </div>
                 <div class="flex items-center justify-center gap-2 flex-wrap">
-                  <div v-if="lbState?.lastPointsEarned" class="text-xs font-mono font-bold text-amber-300">
-                    +{{ lbState.lastPointsEarned }} POIN!
+                  <div v-if="lbState?.lastPointsEarned" class="text-xs font-mono font-bold text-[#ffb800]">
+                    +{{ lbState.lastPointsEarned }} PTS!
                   </div>
                   <div
                     v-if="lbState?.lastLifeGained"
-                    class="px-2.5 py-0.5 rounded-lg bg-rose-600 border border-white text-white font-mono font-black text-xs animate-bounce shadow-md"
+                    class="px-2.5 py-0.5 rounded-lg bg-[#ff3366] text-white font-mono font-black text-xs animate-bounce"
                   >
-                    ❤️ +1 NYAWA PULIH (3x STREAK)!
+                    ❤️ +1 HEART RESTORED (3x STREAK)!
                   </div>
                 </div>
               </div>
@@ -1396,13 +1393,13 @@ onBeforeUnmount(() => {
                   class="px-2.5 py-1 rounded-md border font-black transition-all"
                   :class="
                     idx < (lbState?.selectedWordIds.length || 0)
-                      ? 'bg-emerald-500/30 text-emerald-300 border-emerald-400 scale-105'
+                      ? 'bg-[#d4ff00]/20 text-[#d4ff00] border-[#d4ff00]/60 scale-105'
                       : idx === (lbState?.selectedWordIds.length || 0)
-                      ? 'bg-rose-500/20 text-rose-200 border-rose-400 animate-pulse'
+                      ? 'bg-[#ff3366]/20 text-rose-200 border-[#ff3366] animate-pulse'
                       : 'bg-white/5 text-slate-500 border-dashed border-white/20'
                   "
                 >
-                  {{ idx < (lbState?.selectedWordIds.length || 0) ? w : `Bagian #${idx + 1}` }}
+                  {{ idx < (lbState?.selectedWordIds.length || 0) ? w : `Word #${idx + 1}` }}
                 </span>
               </div>
               <div v-else class="text-base sm:text-lg font-black text-slate-500 italic">
@@ -1414,11 +1411,11 @@ onBeforeUnmount(() => {
           <!-- CONTROLLER FOR ACTIVE PLAYER (WORD CHIPS + HINT LIFELINE) -->
           <div
             v-if="isMyTurn && lbState?.status === 'defusing'"
-            class="bg-[#18182e] border-2 border-rose-500 p-3 sm:p-3.5 rounded-2xl space-y-2.5 shadow-[6px_6px_0px_#e60012] shrink-0 flex flex-col max-h-[38vh] sm:max-h-[220px]"
+            class="bg-[#161a25] border border-[#ff3366]/70 p-3 sm:p-3.5 rounded-xl space-y-2.5 shadow-[0_0_24px_rgba(255,51,102,0.18)] shrink-0 flex flex-col max-h-[38vh] sm:max-h-[220px]"
           >
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono shrink-0">
-              <span class="text-rose-400 font-black uppercase flex items-center gap-1">
-                <span>🔥</span> SUSUN FRASA SESUAI URUTAN ({{ (lbState?.selectedWordIds.length || 0) }}/{{ currentSegment?.words.length || 0 }}):
+              <span class="text-[#ff3366] font-black uppercase flex items-center gap-1">
+                <span>🔥</span> ARRANGE WORDS IN ORDER ({{ (lbState?.selectedWordIds.length || 0) }}/{{ currentSegment?.words.length || 0 }}):
               </span>
 
               <div class="flex items-center gap-2">
@@ -1427,24 +1424,24 @@ onBeforeUnmount(() => {
                   :disabled="!canUseHint"
                   @click="handleUseHint"
                   class="px-2.5 py-1 rounded-lg border text-[11px] font-black uppercase transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  :class="canUseHint ? 'bg-cyan-400 hover:bg-cyan-300 text-black border-white shadow-[2px_2px_0px_#000]' : 'bg-slate-800 text-slate-500 border-slate-700'"
-                  title="Buka otomatis 1 kata berikutnya dengan biaya -3 detik"
+                  :class="canUseHint ? 'bg-[#00f0ff] hover:bg-white text-[#090b10] border-[#00f0ff]' : 'bg-[#090b10] text-slate-500 border-white/15'"
+                  title="Auto-fill the next word for -3 seconds"
                 >
-                  💡 Hint Kata (-3d)
+                  💡 Word Hint (-3s)
                 </button>
 
                 <button
                   type="button"
                   :disabled="(lbState?.selectedWordIds.length || 0) === 0"
                   @click="handleResetWords"
-                  class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-40 text-amber-300 uppercase font-bold text-[11px] border border-white/20 cursor-pointer"
+                  class="px-2.5 py-1 rounded-lg bg-[#090b10] hover:bg-white/10 disabled:opacity-40 text-[#ffb800] uppercase font-bold text-[11px] border border-white/15 cursor-pointer"
                 >
                   ↺ Reset
                 </button>
               </div>
             </div>
 
-            <!-- Chips Container (Scrollable if chips wrap) -->
+            <!-- Chips Container -->
             <div class="flex-1 min-h-0 flex flex-wrap gap-2 justify-center py-1 overflow-y-auto pr-1 custom-scrollbar">
               <button
                 v-for="chip in currentSegment?.scrambledChips"
@@ -1452,13 +1449,13 @@ onBeforeUnmount(() => {
                 type="button"
                 :disabled="lbState?.selectedWordIds.includes(chip.id)"
                 @click="handleTapWord(chip.id)"
-                class="px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wide border-2 transition-all shadow-sm"
+                class="min-h-[44px] px-4 py-2.5 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wide border transition-all flex items-center justify-center"
                 :class="
                   lbState?.selectedWordIds.includes(chip.id)
-                    ? 'bg-emerald-950/30 text-emerald-500/50 border-emerald-900/40 cursor-not-allowed scale-95'
+                    ? 'bg-[#d4ff00]/10 text-[#d4ff00]/40 border-[#d4ff00]/20 cursor-not-allowed scale-95'
                     : wrongTapChipId === chip.id
-                    ? 'bg-[#e60012] text-white border-white scale-95'
-                    : 'bg-[#252540] hover:bg-[#323258] text-white border-white hover:scale-105 active:scale-95 cursor-pointer shadow-[3px_3px_0px_#000]'
+                    ? 'bg-[#ff3366] text-white border-[#ff3366] scale-95'
+                    : 'bg-[#090b10] hover:bg-[#d4ff00] hover:text-[#090b10] text-white border-white/25 hover:border-[#d4ff00] active:scale-95 cursor-pointer'
                 "
               >
                 {{ chip.text }}
@@ -1467,10 +1464,10 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- Spectator Notice when someone else is defusing -->
-          <div v-else-if="lbState?.status === 'defusing'" class="text-center py-2.5 px-3 bg-black/40 rounded-xl border border-white/10 text-xs font-mono text-slate-300">
-            👀 <span class="text-white font-black">{{ activePlayer?.nickname }}</span> sedang menyusun kata di HP-nya!
-            <span v-if="nextTurnPlayer" class="text-cyan-300 ml-1">
-              (Bersiap: <strong class="text-white">{{ nextTurnPlayer.nickname }}</strong>!)
+          <div v-else-if="lbState?.status === 'defusing'" class="text-center py-2.5 px-3 bg-[#090b10] rounded-xl border border-white/15 text-xs font-mono text-slate-300">
+            👀 <span class="text-white font-black">{{ activePlayer?.nickname }}</span> is defusing on their screen!
+            <span v-if="nextTurnPlayer" class="text-[#00f0ff] ml-1">
+              (Up next: <strong class="text-white">{{ nextTurnPlayer.nickname }}</strong>!)
             </span>
           </div>
         </div>
@@ -1480,7 +1477,7 @@ onBeforeUnmount(() => {
           <!-- Explosive flash effect -->
           <div
             v-if="isKaboomExploding"
-            class="absolute inset-0 bg-gradient-to-t from-rose-600/40 via-amber-500/30 to-white/60 pointer-events-none z-0 animate-kaboom-flash"
+            class="absolute inset-0 bg-gradient-to-t from-[#ff3366]/40 via-[#ffb800]/30 to-white/60 pointer-events-none z-0 animate-kaboom-flash"
           />
 
           <button
@@ -1488,25 +1485,25 @@ onBeforeUnmount(() => {
             @click="triggerKaboom"
             class="text-6xl sm:text-7xl transition-transform cursor-pointer select-none relative z-10 hover:scale-110 active:scale-90"
             :class="isKaboomExploding ? 'animate-kaboom-pop' : 'animate-bounce'"
-            title="Klik untuk putar efek suara Kaboom lagi!"
+            title="Click to replay the Kaboom SFX!"
           >
             💥
           </button>
           <div class="space-y-2 max-w-lg relative z-10">
             <h2
-              class="text-3xl sm:text-5xl font-black italic uppercase text-rose-500 tracking-wider transition-all duration-300"
-              :class="{ 'scale-110 drop-shadow-[0_0_30px_rgba(244,63,94,0.9)]': isKaboomExploding }"
+              class="text-3xl sm:text-5xl font-black uppercase text-[#ff3366] tracking-wider transition-all duration-300 font-display"
+              :class="{ 'scale-110 drop-shadow-[0_0_30px_rgba(255,51,102,0.9)]': isKaboomExploding }"
             >
               KABOOOOM!
             </h2>
             <p class="text-sm sm:text-base font-mono text-slate-300">
-              Bom meledak di tangan <span class="text-white font-black underline">{{ explodedPlayer?.nickname || 'Pemain' }}</span>!
+              The bomb blew up in <span class="text-white font-black underline">{{ explodedPlayer?.nickname || 'Player' }}</span>'s hands!
             </p>
-            <p class="text-xs font-mono text-rose-400 font-bold">
-              -1 Hati! (Sisa HP: {{ explodedPlayer?.hp ?? 0 }} · {{ explodedPlayer?.isEliminated ? 'TERELIMINASI 💀' : 'MASIH BERTAHAN' }})
+            <p class="text-xs font-mono text-[#ff3366] font-bold">
+              -1 Heart! (Hearts left: {{ explodedPlayer?.hp ?? 0 }} · {{ explodedPlayer?.isEliminated ? 'ELIMINATED 💀' : 'STILL IN' }})
             </p>
-            <div v-if="currentSegment?.targetOriginalText" class="mt-3 p-3 bg-white/5 border border-white/15 rounded-xl text-xs font-mono text-slate-300">
-              <span class="text-[10px] text-cyan-400 uppercase block mb-0.5">JAWABAN LIRIK SEHARUSNYA:</span>
+            <div v-if="currentSegment?.targetOriginalText" class="mt-3 p-3 bg-[#161a25] border border-white/15 rounded-xl text-xs font-mono text-slate-300">
+              <span class="text-[10px] text-[#00f0ff] uppercase block mb-0.5">CORRECT LYRIC LINE:</span>
               <strong class="text-white text-sm">"{{ currentSegment.targetOriginalText }}"</strong>
             </div>
           </div>
@@ -1518,14 +1515,14 @@ onBeforeUnmount(() => {
             🎉
           </div>
           <div class="space-y-2 max-w-md">
-            <h2 class="text-2xl sm:text-4xl font-black italic uppercase text-amber-400 tracking-wider">
+            <h2 class="text-2xl sm:text-4xl font-black uppercase text-[#d4ff00] tracking-wider font-display">
               SONG SURVIVED!
             </h2>
-            <p class="text-sm font-mono text-emerald-400 font-bold">
-              Kompak banget! Seluruh lirik berhasil dijinakkan tanpa meledak!
+            <p class="text-sm font-mono text-[#00f0ff] font-bold">
+              What a team effort! Every single lyric line was defused in time!
             </p>
-            <div class="p-3 bg-emerald-500/20 border border-emerald-400 rounded-xl text-xs font-mono text-white mt-2">
-              ⭐ SEMUA PEMAIN HIDUP MENDAPATKAN BONUS SURVIVAL +1.000 POIN! ⭐
+            <div class="p-3 bg-[#d4ff00]/15 border border-[#d4ff00]/40 rounded-xl text-xs font-mono text-[#d4ff00] mt-2">
+              ⭐ ALL SURVIVING PLAYERS EARN A +1,000 PT SURVIVAL BONUS! ⭐
             </div>
           </div>
         </div>
@@ -1534,14 +1531,14 @@ onBeforeUnmount(() => {
         <div v-else-if="lbState?.status === 'game_over'" class="flex-1 flex flex-col items-center justify-between gap-5 py-3">
           <div class="text-center space-y-1.5">
             <div class="text-5xl">👑</div>
-            <h2 class="text-2xl sm:text-4xl font-black italic uppercase text-amber-400 tracking-wider">
-              PERMAINAN SELESAI!
+            <h2 class="text-2xl sm:text-4xl font-black uppercase text-[#ffb800] tracking-wider font-display">
+              GAME OVER!
             </h2>
             <p v-if="lbState.winnerPlayerId && lbState.players[lbState.winnerPlayerId]" class="text-sm sm:text-base font-mono text-white">
-              Juara Bertahan: <span class="text-amber-300 font-black underline">{{ lbState.players[lbState.winnerPlayerId].nickname }}</span>!
+              Last Survivor: <span class="text-[#d4ff00] font-black underline">{{ lbState.players[lbState.winnerPlayerId].nickname }}</span>!
             </p>
             <p v-else class="text-xs sm:text-sm font-mono text-slate-400">
-              Seluruh sumbu bom telah meledak! Berikut peringkat akhir misi Bom Lirik:
+              All fuses have blown! Here are the final Lyric Bomb standings:
             </p>
           </div>
 
@@ -1550,19 +1547,19 @@ onBeforeUnmount(() => {
             <div
               v-for="entry in podiumList"
               :key="entry.id"
-              class="flex items-center justify-between gap-3 p-3 rounded-2xl border-2 transition-all"
+              class="flex items-center justify-between gap-3 p-3 rounded-xl border transition-all"
               :class="
                 entry.rank === 1
-                  ? 'bg-amber-500/15 border-amber-400 shadow-[4px_4px_0px_#000]'
+                  ? 'bg-[#ffb800]/15 border-[#ffb800]'
                   : entry.rank === 2
-                  ? 'bg-slate-300/10 border-slate-300/60'
+                  ? 'bg-slate-300/10 border-slate-300/50'
                   : entry.rank === 3
-                  ? 'bg-amber-700/15 border-amber-600/60'
-                  : 'bg-[#181828] border-white/15'
+                  ? 'bg-amber-700/15 border-amber-600/50'
+                  : 'bg-[#161a25] border-white/15'
               "
             >
               <div class="flex items-center gap-3 min-w-0">
-                <div class="w-8 h-8 rounded-xl bg-black/50 border border-white/30 flex items-center justify-center font-black text-sm text-white shrink-0">
+                <div class="w-8 h-8 rounded-lg bg-[#090b10] border border-white/20 flex items-center justify-center font-black text-sm text-white shrink-0">
                   {{ entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : entry.rank === 3 ? '🥉' : `#${entry.rank}` }}
                 </div>
                 <div class="min-w-0">
@@ -1570,24 +1567,24 @@ onBeforeUnmount(() => {
                     <h4 class="text-xs sm:text-sm font-black text-white truncate">{{ entry.nickname }}</h4>
                     <span
                       class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border"
-                      :class="!entry.isEliminated && entry.hp > 0 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' : 'bg-rose-500/20 text-rose-300 border-rose-400/40'"
+                      :class="!entry.isEliminated && entry.hp > 0 ? 'bg-[#d4ff00]/15 text-[#d4ff00] border-[#d4ff00]/40' : 'bg-[#ff3366]/15 text-[#ff3366] border-[#ff3366]/40'"
                     >
-                      {{ !entry.isEliminated && entry.hp > 0 ? `BERTAHAN (${'❤️'.repeat(entry.hp)})` : 'TERELIMINASI' }}
+                      {{ !entry.isEliminated && entry.hp > 0 ? `SURVIVED (${'❤️'.repeat(entry.hp)})` : 'ELIMINATED' }}
                     </span>
                   </div>
                   <div class="flex items-center gap-3 text-[10px] font-mono text-slate-300 mt-0.5">
-                    <span>💣 {{ entry.defusalCount }} Jinak</span>
-                    <span>🔥 Streak Maks x{{ entry.maxStreak }}</span>
-                    <span>💥 {{ entry.explosionsTaken }} Ledakan</span>
+                    <span>💣 {{ entry.defusalCount }} Defused</span>
+                    <span>🔥 Best Streak x{{ entry.maxStreak }}</span>
+                    <span>💥 {{ entry.explosionsTaken }} Blasts</span>
                   </div>
                 </div>
               </div>
 
               <div class="text-right shrink-0">
-                <div class="text-sm sm:text-base font-black font-mono text-amber-300">
+                <div class="text-sm sm:text-base font-black font-mono text-[#ffb800]">
                   {{ entry.score.toLocaleString() }}
                 </div>
-                <div class="text-[9px] font-mono text-slate-400 uppercase">POIN</div>
+                <div class="text-[9px] font-mono text-slate-400 uppercase">PTS</div>
               </div>
             </div>
           </div>
@@ -1597,17 +1594,17 @@ onBeforeUnmount(() => {
               v-if="isHost"
               type="button"
               @click="handleRematch"
-              class="px-6 py-2.5 bg-emerald-400 hover:bg-emerald-300 text-black font-black text-xs uppercase tracking-wider rounded-xl border-2 border-white shadow-[4px_4px_0px_#000] cursor-pointer active:scale-95 transition-all"
+              class="px-6 py-2.5 bg-[#d4ff00] hover:bg-white text-[#090b10] font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer active:scale-95 transition-all"
             >
-              🔄 Main Lagi (Rematch)
+              🔄 Play Again (Rematch)
             </button>
 
             <button
               type="button"
               @click="handleClose"
-              class="px-6 py-2.5 bg-[#e60012] hover:bg-rose-500 text-white font-black text-xs uppercase tracking-wider rounded-xl border-2 border-white shadow-[4px_4px_0px_#000] cursor-pointer active:scale-95 transition-all"
+              class="px-6 py-2.5 bg-[#ff3366] hover:bg-white text-white hover:text-[#090b10] font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer active:scale-95 transition-all"
             >
-              {{ isHost ? 'Tutup Game' : 'Keluar Arena' }}
+              {{ isHost ? 'Close Game' : 'Leave Arena' }}
             </button>
           </div>
         </div>
@@ -1622,7 +1619,7 @@ onBeforeUnmount(() => {
       @randomSong="handleRandomSong"
     />
 
-    <!-- Speaker Choice Confirmation Modal (Speaker Host vs Speaker Sendiri) -->
+    <!-- Speaker Choice Confirmation Modal (Room Speakers vs This Device) -->
     <Transition
       enter-active-class="transition duration-200 ease-out"
       enter-from-class="opacity-0 scale-95"
@@ -1633,56 +1630,52 @@ onBeforeUnmount(() => {
     >
       <div
         v-if="showSpeakerPrompt && !isHost"
-        class="absolute inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-md"
+        class="absolute inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#090b10]/90 backdrop-blur-md"
       >
         <div
-          class="w-full max-w-md p-5 sm:p-6 bg-[#0b0b14] border-4 border-white shadow-[8px_8px_0px_#000] flex flex-col text-center space-y-4 rounded-3xl"
-          style="transform: skewX(-2deg);"
+          class="w-full max-w-md p-5 sm:p-6 bg-[#11141d] border border-white/20 shadow-[0_24px_64px_rgba(0,0,0,0.85)] flex flex-col text-center space-y-4 rounded-2xl"
         >
           <div
-            class="w-12 h-12 bg-[#e60012] border-2 border-white flex items-center justify-center text-2xl mx-auto shadow-[3px_3px_0px_#000] rounded-xl"
-            style="transform: rotate(-3deg);"
+            class="w-12 h-12 bg-[#00f0ff]/15 border border-[#00f0ff]/40 text-[#00f0ff] flex items-center justify-center text-2xl mx-auto rounded-xl"
           >
             🎧
           </div>
 
           <div class="space-y-1">
-            <h3 class="text-base sm:text-lg font-black uppercase italic tracking-wider text-white">
-              PILIH JALUR SUARA BOM LIRIK
+            <h3 class="text-base sm:text-lg font-black uppercase tracking-wider text-white font-display">
+              CHOOSE LYRIC BOMB AUDIO OUTPUT
             </h3>
             <p class="text-xs text-slate-300 leading-relaxed">
-              Ingin mendengarkan musik pengiring bom dari mana? Kamu bisa mengubahnya kapan saja di menu atas.
+              Where would you like to hear the backing tracks? You can switch this anytime in the top bar.
             </p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-            <!-- Option 1: Speaker Host -->
+            <!-- Option 1: Room Speakers -->
             <button
               type="button"
-              class="p-4 bg-black hover:bg-white text-white hover:text-black border-2 border-white flex flex-col items-center justify-center gap-1.5 transition cursor-pointer shadow-[3px_3px_0px_#000] active:scale-95 rounded-2xl"
-              style="transform: skewX(-4deg);"
+              class="p-4 bg-[#161a25] hover:bg-white text-white hover:text-[#090b10] border border-white/15 flex flex-col items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 rounded-xl"
               @click="setSpeakerChoice('host')"
             >
               <span class="text-2xl">📢</span>
-              <span class="text-xs font-black uppercase">Speaker Host</span>
-              <span class="text-[10px] opacity-80 text-center leading-tight">Dengar dari speaker utama ruangan</span>
+              <span class="text-xs font-black uppercase">Room Speakers</span>
+              <span class="text-[10px] opacity-80 text-center leading-tight">Listen via the main host speakers</span>
             </button>
 
-            <!-- Option 2: Speaker Sendiri -->
+            <!-- Option 2: This Device -->
             <button
               type="button"
-              class="p-4 bg-[#00e5ff] hover:bg-white text-black border-2 border-white flex flex-col items-center justify-center gap-1.5 transition cursor-pointer shadow-[3px_3px_0px_#000] active:scale-95 rounded-2xl"
-              style="transform: skewX(-4deg);"
+              class="p-4 bg-[#00f0ff] hover:bg-white text-[#090b10] font-black flex flex-col items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 rounded-xl"
               @click="setSpeakerChoice('self')"
             >
               <span class="text-2xl">🔊</span>
-              <span class="text-xs font-black uppercase">Speaker Sendiri</span>
-              <span class="text-[10px] text-black/80 text-center leading-tight">Putar musik di HP / earphone</span>
+              <span class="text-xs font-black uppercase">This Device</span>
+              <span class="text-[10px] text-[#090b10]/80 text-center leading-tight">Play audio on your phone or headphones</span>
             </button>
           </div>
 
           <div class="text-[10px] font-mono text-slate-400 pt-1">
-            Tips: Pilih "Speaker Sendiri" jika kamu berada jauh dari speaker komputer Host.
+            Tip: Pick "This Device" if you're far from the main host speakers.
           </div>
         </div>
       </div>
@@ -1692,25 +1685,25 @@ onBeforeUnmount(() => {
 
 <style scoped>
 @keyframes shakeWrong {
-  0%, 100% { transform: skewX(-1deg) translateX(0); }
-  20% { transform: skewX(-1deg) translateX(-10px); }
-  40% { transform: skewX(-1deg) translateX(10px); }
-  60% { transform: skewX(-1deg) translateX(-7px); }
-  80% { transform: skewX(-1deg) translateX(7px); }
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-10px); }
+  40% { transform: translateX(10px); }
+  60% { transform: translateX(-7px); }
+  80% { transform: translateX(7px); }
 }
 .animate-shake-wrong {
   animation: shakeWrong 0.38s ease-in-out;
 }
 
 @keyframes kaboomShake {
-  0% { transform: skewX(-1deg) translate(0, 0) scale(1); }
-  10% { transform: skewX(-1deg) translate(-14px, 8px) scale(1.02); }
-  20% { transform: skewX(-1deg) translate(14px, -10px) scale(1.03); }
-  30% { transform: skewX(-1deg) translate(-10px, -6px) scale(1.02); }
-  40% { transform: skewX(-1deg) translate(10px, 6px) scale(1.01); }
-  50% { transform: skewX(-1deg) translate(-6px, 3px) scale(1.01); }
-  70% { transform: skewX(-1deg) translate(4px, -2px) scale(1); }
-  100% { transform: skewX(-1deg) translate(0, 0) scale(1); }
+  0% { transform: translate(0, 0) scale(1); }
+  10% { transform: translate(-14px, 8px) scale(1.02); }
+  20% { transform: translate(14px, -10px) scale(1.03); }
+  30% { transform: translate(-10px, -6px) scale(1.02); }
+  40% { transform: translate(10px, 6px) scale(1.01); }
+  50% { transform: translate(-6px, 3px) scale(1.01); }
+  70% { transform: translate(4px, -2px) scale(1); }
+  100% { transform: translate(0, 0) scale(1); }
 }
 .animate-kaboom-shake {
   animation: kaboomShake 0.75s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
@@ -1744,10 +1737,10 @@ onBeforeUnmount(() => {
   border-radius: 4px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.2);
   border-radius: 4px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #e60012;
+  background: #ff3366;
 }
 </style>

@@ -599,7 +599,7 @@ export class QueueStore {
       this.isPlaying = false;
       this.persistNowPlaying();
       this.notify();
-      this.toast("Jukebox dijeda untuk sesi Tebak Lagu 🎮", "info");
+      this.toast("Jukebox paused for Guess the Song 🎮", "info");
       return { pausedTrackTitle: title };
     }
     return { pausedTrackTitle: null };
@@ -617,7 +617,7 @@ export class QueueStore {
       this.persistNowPlaying();
       this.notify();
       if (shouldPlay) {
-        this.toast(`Melanjutkan lagu: "${title}" 🎵`, "success");
+        this.toast(`Resuming track: "${title}" 🎵`, "success");
       }
     }
   }

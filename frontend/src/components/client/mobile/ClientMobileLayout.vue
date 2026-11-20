@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from "vue";
-import type { MemberRole, QueueTrack } from "../../../shared/types.ts";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
+import type { MemberRole, QueueTrack, TriviaGameState } from "../../../shared/types.ts";
 import type { HeadphoneSyncStatus } from "../../../shared/useHeadphoneAudio.ts";
 import MobileHeader from "./MobileHeader.vue";
 import MobileDjDeck from "./MobileDjDeck.vue";
@@ -11,12 +11,14 @@ import ReactionDock from "../../ReactionDock.vue";
 import ReactionOverlay from "../../ReactionOverlay.vue";
 import JukeChanStage from "../../mascot/JukeChanStage.vue";
 import PersonaNowPlayingGauge from "../../persona/PersonaNowPlayingGauge.vue";
-import PersonaOverlayPanel from "../../persona/PersonaOverlayPanel.vue";
+import PersonaGameCatalogView from "../../persona/PersonaGameCatalogView.vue";
+import ChatLogView from "../../chat/ChatLogView.vue";
+import UiIcon from "../../UiIcon.vue";
+import { jukeboxClient } from "../../../shared/ws.ts";
 import { useJukeChanMood } from "../../../shared/useJukeChanMood.ts";
-import { registerModal } from "../../../shared/useModalStack.ts";
 
 const props = defineProps<{
-  activeTab: "queue" | "catalog" | "lyrics";
+  activeTab: "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat";
   status: string;
   myRole: MemberRole;
   isDjOrHost: boolean;
@@ -40,10 +42,12 @@ const props = defineProps<{
   queue: QueueTrack[];
   currentClientId: string;
   prefillSearchQuery: string;
+  triviaState?: TriviaGameState | null;
+  showOsuMode?: boolean;
 }>();
 
 const emit = defineEmits<{
-  (e: "selectTab", tab: "queue" | "catalog" | "lyrics"): void;
+  (e: "selectTab", tab: "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat"): void;
   (e: "openPasscodeModal"): void;
   (e: "updateNickname", nickname: string): void;
   (e: "toggleFavorite"): void;
@@ -65,6 +69,8 @@ const emit = defineEmits<{
   (e: "openRhythmModal"): void;
   (e: "openLeaderboardModal"): void;
   (e: "openTriviaModal"): void;
+  (e: "openLyricBombModal"): void;
+  (e: "openBeatSprinterModal"): void;
   (e: "openGameHub"): void;
 }>();
 
@@ -75,14 +81,16 @@ const {
   onKaraokeToggled,
 } = useJukeChanMood();
 
-type OverlayType = "none" | "queue" | "catalog" | "lyrics";
-const activeOverlay = ref<OverlayType>("none");
+type MobileTab = "queue" | "catalog" | "stage" | "lyrics" | "chat" | "games";
+const currentTab = ref<MobileTab>(
+  props.activeTab === "none" ? "stage" : (props.activeTab as MobileTab) || "queue"
+);
 
 watch(
   () => props.prefillSearchQuery,
   (newQ) => {
     if (newQ) {
-      activeOverlay.value = "catalog";
+      currentTab.value = "catalog";
     }
   }
 );
@@ -90,43 +98,25 @@ watch(
 watch(
   () => props.activeTab,
   (tab) => {
-    if (tab) {
-      activeOverlay.value = tab;
+    if (tab === "none") {
+      currentTab.value = "stage";
+    } else if (tab) {
+      currentTab.value = tab as MobileTab;
+      if (tab === "chat") {
+        jukeboxClient.resetUnreadChatCount();
+      }
     }
   }
 );
 
-let unregisterOverlay: (() => void) | null = null;
-watch(activeOverlay, (val) => {
-  if (unregisterOverlay) {
-    unregisterOverlay();
-    unregisterOverlay = null;
-  }
-  if (val !== "none") {
-    unregisterOverlay = registerModal("client-mobile-overlay", () => {
-      closeOverlay();
-    });
-  }
-});
-onBeforeUnmount(() => {
-  if (unregisterOverlay) {
-    unregisterOverlay();
-    unregisterOverlay = null;
-  }
-});
-
-function toggleOverlay(tab: "queue" | "catalog" | "lyrics") {
-  if (activeOverlay.value === tab) {
-    activeOverlay.value = "none";
-  } else {
-    activeOverlay.value = tab;
+function selectMobileTab(tab: MobileTab) {
+  currentTab.value = tab;
+  if (tab === "chat") {
+    jukeboxClient.resetUnreadChatCount();
+  } else if (tab === "queue" || tab === "catalog" || tab === "lyrics") {
     onTabSwitch(tab);
-    emit("selectTab", tab);
   }
-}
-
-function closeOverlay() {
-  activeOverlay.value = "none";
+  emit("selectTab", tab);
 }
 
 function handleTrackRequested(track: { title: string }) {
@@ -143,11 +133,32 @@ function handleToggleKaraoke() {
   onKaraokeToggled(!props.karaokeEnabled);
   emit("toggleKaraoke");
 }
+
+function onExternalOpenChat() {
+  selectMobileTab("chat");
+}
+
+onMounted(() => {
+  if (typeof window !== "undefined") {
+    window.addEventListener("open-jukebox-chat", onExternalOpenChat);
+  }
+});
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("open-jukebox-chat", onExternalOpenChat);
+  }
+});
+
+const progressPercent = computed(() => {
+  if (!props.duration || props.duration <= 0) return 0;
+  return Math.min(100, Math.max(0, (props.currentTime / props.duration) * 100));
+});
 </script>
 
 <template>
-  <div class="client-mobile-layout flex flex-col gap-3 min-h-[100dvh] pb-24 select-none">
-    <!-- Mobile Persona 5 Sticky Header -->
+  <div class="client-mobile-layout flex flex-col gap-2.5 min-h-[100dvh] pb-28 select-none">
+    <!-- Mobile Broadcast Top Header -->
     <MobileHeader
       :status="status"
       :myRole="myRole"
@@ -157,210 +168,311 @@ function handleToggleKaraoke() {
       :queueCount="queue.length"
       @openPasscodeModal="emit('openPasscodeModal')"
       @updateNickname="emit('updateNickname', $event)"
+      @openChat="selectMobileTab('chat')"
+      @openGameHub="selectMobileTab('games')"
     />
 
-    <!-- Vertical Full-Screen Persona Stage Hero -->
-    <section class="flex-1 flex flex-col min-h-[380px] sm:min-h-[460px]">
-      <JukeChanStage
-        class="flex-1"
-        :track="nowPlaying"
-        :isPlaying="isPlaying"
-        :compact="false"
-        :fullScreen="true"
-        :interactive="true"
-      />
-    </section>
+    <!-- Persistent Compact Now-Playing Mini Deck (Visible when NOT on Stage tab) -->
+    <div
+      v-if="currentTab !== 'stage'"
+      class="bg-[#11141d] border-2 border-white/18 rounded-xl p-2.5 flex flex-col gap-2 shadow-[4px_4px_0px_#000] shrink-0"
+    >
+      <div class="flex items-center gap-2.5 min-w-0">
+        <!-- Tap Artwork to Jump to Full Juke-chan Stage -->
+        <button
+          type="button"
+          class="relative w-10 h-10 rounded-lg overflow-hidden bg-[#090b10] border border-[#d4ff00]/60 shrink-0 cursor-pointer active:scale-95"
+          title="Open Juke-chan Stage & Full Player"
+          @click="selectMobileTab('stage')"
+        >
+          <img
+            v-if="nowPlaying?.thumbnail"
+            :src="nowPlaying.thumbnail"
+            :alt="nowPlaying.title"
+            class="w-full h-full object-cover"
+          />
+          <div v-else class="w-full h-full flex items-center justify-center text-[#d4ff00]">
+            <UiIcon name="disc" :size="18" />
+          </div>
+          <span
+            v-if="isPlaying"
+            class="absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full bg-[#d4ff00] animate-pulse"
+          ></span>
+        </button>
 
-    <!-- Persona 5 Now Playing Battle Gauge (Bottom-Pinned above deck) -->
-    <section class="px-1">
-      <PersonaNowPlayingGauge
-        :track="nowPlaying"
-        :isPlaying="isPlaying"
-        :isDjOrHost="isDjOrHost"
-        :karaokeEnabled="karaokeEnabled"
-        :karaokeLevel="karaokeLevel"
-        :volume="volume"
-        :currentTime="currentTime"
-        :duration="duration"
-        :isFavorite="isFavorite"
-        :isTunedIn="isTunedIn"
-        :isMuted="isMuted"
-        :personalVolume="personalVolume"
-        :syncStatus="syncStatus"
-        :driftMs="driftMs"
-        :allowRemoteAudio="allowRemoteAudio"
-        @toggleFavorite="emit('toggleFavorite')"
-        @openLyrics="toggleOverlay('lyrics')"
-        @seek="emit('seek', $event)"
-        @lockedSeekClick="emit('lockedSeekClick')"
-        @togglePlay="emit('togglePlay')"
-        @skip="emit('skip')"
-        @toggleKaraoke="handleToggleKaraoke"
-        @setKaraokeLevel="emit('setKaraokeLevel', $event)"
-        @updateVolume="emit('updateVolume', $event)"
-        @tuneIn="emit('tuneIn')"
-        @tuneOut="emit('tuneOut')"
-        @toggleMute="emit('toggleMute')"
-        @setPersonalVolume="emit('setPersonalVolume', $event)"
-      />
-    </section>
+        <!-- Track Info -->
+        <div
+          class="flex-1 min-w-0 flex flex-col cursor-pointer"
+          @click="selectMobileTab('stage')"
+        >
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="px-1 py-0.2 rounded text-[8px] font-mono font-bold bg-[#ff3366] text-white uppercase shrink-0">
+              {{ isPlaying ? "LIVE" : "IDLE" }}
+            </span>
+            <span class="font-display text-xs font-bold text-white truncate">
+              {{ nowPlaying ? nowPlaying.title : "Radio Standby" }}
+            </span>
+          </div>
+          <span class="text-[10px] text-[#00f0ff] truncate">
+            {{ nowPlaying?.artist || "Tap to open Stage & Juke-chan" }}
+          </span>
+        </div>
 
-    <!-- Mobile DJ Deck Controls (If DJ/Host) -->
-    <MobileDjDeck
-      v-if="isDjOrHost && nowPlaying"
-      :isPlaying="isPlaying"
-      :karaokeEnabled="karaokeEnabled"
-      :karaokeLevel="karaokeLevel"
-      :volume="volume"
-      @togglePlay="emit('togglePlay')"
-      @skip="emit('skip')"
-      @toggleKaraoke="handleToggleKaraoke"
-      @setKaraokeLevel="emit('setKaraokeLevel', $event)"
-      @updateVolume="emit('updateVolume', $event)"
-    />
+        <!-- 1-Tap Headphone Tune-In Button -->
+        <button
+          type="button"
+          class="h-8 px-2.5 rounded-lg border font-display font-bold text-[10px] uppercase flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
+          :class="
+            isTunedIn
+              ? 'bg-[#d4ff00] text-[#090b10] border-white'
+              : 'bg-[#161a25] text-[#00f0ff] border-[#00f0ff]/40'
+          "
+          @click="isTunedIn ? emit('tuneOut') : emit('tuneIn')"
+        >
+          <UiIcon name="headphones" :size="12" />
+          <span>{{ isTunedIn ? "ON" : "TUNE" }}</span>
+        </button>
 
-    <!-- Quick Reactions Dock -->
-    <div class="px-1">
-      <ReactionDock :compact="true" class="w-full" />
+        <!-- Expand Stage Button -->
+        <button
+          type="button"
+          class="h-8 px-2 rounded-lg bg-[#161a25] border border-white/20 text-white font-display font-bold text-[10px] uppercase flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
+          @click="selectMobileTab('stage')"
+        >
+          <UiIcon name="tv" :size="12" />
+        </button>
+      </div>
+
+      <!-- Micro Progress Strip -->
+      <div class="h-1 w-full bg-[#090b10] rounded-full overflow-hidden">
+        <div
+          class="h-full bg-gradient-to-r from-[#d4ff00] to-[#00f0ff] transition-all duration-200"
+          :style="{ width: `${progressPercent}%` }"
+        ></div>
+      </div>
     </div>
 
-    <!-- Slanted Bottom Action Dock (Thumb-Friendly Persona Command Strip) -->
-    <div
-      class="fixed bottom-2 inset-x-2 z-40 bg-[#0b0b14]/95 border-2 border-white p-1.5 shadow-[5px_5px_0px_#000000] flex items-center justify-between gap-1.5 backdrop-blur-md"
-      style="transform: skewX(-2deg);"
+    <!-- IN-PLACE APP-NATIVE WORKSPACE VIEWPORT -->
+    <main class="flex-1 min-h-0 flex flex-col">
+      <!-- TAB 1: QUEUE (Default Home) -->
+      <div v-if="currentTab === 'queue'" class="flex flex-col gap-3">
+        <MobileQueueSection
+          :queue="queue"
+          :activeListeners="activeListeners"
+          :headphoneCount="headphoneCount"
+          :myRole="myRole"
+          :currentClientId="currentClientId"
+          @openCatalog="emit('openCatalog', $event); selectMobileTab('catalog')"
+          @upvote="handleUpvote"
+          @removeVote="emit('removeVote', $event)"
+          @removeTrack="emit('removeTrack', $event)"
+        />
+      </div>
+
+      <!-- TAB 2: CATALOG -->
+      <div v-else-if="currentTab === 'catalog'" class="flex flex-col">
+        <CatalogView
+          :nickname="nickname"
+          :nowPlaying="nowPlaying"
+          :initialQuery="prefillSearchQuery"
+          @requestTrack="handleTrackRequested"
+        />
+      </div>
+
+      <!-- TAB 3: FULL JUKE-CHAN STAGE & CONTROLS -->
+      <div v-else-if="currentTab === 'stage'" class="flex flex-col gap-3">
+        <JukeChanStage
+          :track="nowPlaying"
+          :isPlaying="isPlaying"
+          :compact="false"
+          :fullScreen="false"
+          :interactive="true"
+        />
+
+        <PersonaNowPlayingGauge
+          :track="nowPlaying"
+          :isPlaying="isPlaying"
+          :isDjOrHost="isDjOrHost"
+          :karaokeEnabled="karaokeEnabled"
+          :karaokeLevel="karaokeLevel"
+          :volume="volume"
+          :currentTime="currentTime"
+          :duration="duration"
+          :isFavorite="isFavorite"
+          :isTunedIn="isTunedIn"
+          :isMuted="isMuted"
+          :personalVolume="personalVolume"
+          :syncStatus="syncStatus"
+          :driftMs="driftMs"
+          :allowRemoteAudio="allowRemoteAudio"
+          @toggleFavorite="emit('toggleFavorite')"
+          @openLyrics="selectMobileTab('lyrics')"
+          @seek="emit('seek', $event)"
+          @lockedSeekClick="emit('lockedSeekClick')"
+          @togglePlay="emit('togglePlay')"
+          @skip="emit('skip')"
+          @toggleKaraoke="handleToggleKaraoke"
+          @setKaraokeLevel="emit('setKaraokeLevel', $event)"
+          @updateVolume="emit('updateVolume', $event)"
+          @tuneIn="emit('tuneIn')"
+          @tuneOut="emit('tuneOut')"
+          @toggleMute="emit('toggleMute')"
+          @setPersonalVolume="emit('setPersonalVolume', $event)"
+        />
+
+        <MobileDjDeck
+          v-if="isDjOrHost && nowPlaying"
+          :isPlaying="isPlaying"
+          :karaokeEnabled="karaokeEnabled"
+          :karaokeLevel="karaokeLevel"
+          :volume="volume"
+          @togglePlay="emit('togglePlay')"
+          @skip="emit('skip')"
+          @toggleKaraoke="handleToggleKaraoke"
+          @setKaraokeLevel="emit('setKaraokeLevel', $event)"
+          @updateVolume="emit('updateVolume', $event)"
+        />
+
+        <ReactionDock :compact="true" class="w-full" @openChat="selectMobileTab('chat')" />
+      </div>
+
+      <!-- TAB 4: LYRICS -->
+      <div v-else-if="currentTab === 'lyrics'" class="flex flex-col h-[calc(100dvh-14.5rem)] min-h-[380px]">
+        <LyricsView
+          class="flex-1 min-h-0 h-full"
+          :track="nowPlaying"
+          :currentTime="currentTime"
+          :duration="duration"
+          :isPlaying="isPlaying"
+          :canSeek="isDjOrHost"
+          :karaokeEnabled="karaokeEnabled"
+          :karaokeLevel="karaokeLevel"
+          @seek="emit('seek', $event)"
+          @back="selectMobileTab('queue')"
+        />
+      </div>
+
+      <!-- TAB 5: CHAT & LOG -->
+      <div v-else-if="currentTab === 'chat'" class="flex flex-col h-[calc(100dvh-14.5rem)] min-h-[380px] rounded-xl overflow-hidden border-2 border-white/18">
+        <ChatLogView
+          class="flex-1 min-h-0 h-full"
+          :currentClientId="currentClientId"
+          :myRole="myRole"
+          :nickname="nickname"
+        />
+      </div>
+
+      <!-- TAB 6: ARCADE GAMES -->
+      <div v-else-if="currentTab === 'games'" class="flex flex-col">
+        <PersonaGameCatalogView
+          :isDjOrHost="isDjOrHost"
+          :triviaState="triviaState"
+          :showOsuMode="showOsuMode ?? true"
+          @openTrivia="emit('openTriviaModal')"
+          @openLyricBomb="emit('openLyricBombModal')"
+          @openBeatSprinter="emit('openBeatSprinterModal')"
+          @openRhythm="emit('openRhythmModal')"
+          @openLeaderboard="emit('openLeaderboardModal')"
+        />
+      </div>
+    </main>
+
+    <!-- DOCKED APP-NATIVE BOTTOM NAVIGATION BAR -->
+    <nav
+      aria-label="Mobile Navigation"
+      class="fixed inset-x-2 z-40 bg-[#11141d]/95 border-2 border-white/20 rounded-xl p-1.5 shadow-[5px_5px_0px_#000000] flex items-center justify-between gap-1 backdrop-blur-md"
+      style="bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));"
     >
       <!-- Queue -->
       <button
         type="button"
-        class="flex-1 h-11 border-2 font-black text-[11px] uppercase tracking-wider flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95"
+        class="flex-1 min-h-[48px] rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95"
         :class="[
-          activeOverlay === 'queue'
-            ? 'bg-[#e60012] text-white border-white shadow-[2px_2px_0px_#000]'
-            : 'bg-black text-slate-300 border-white/40 hover:text-white',
+          currentTab === 'queue'
+            ? 'bg-[#d4ff00] text-[#090b10] border-white'
+            : 'bg-[#161a25] text-[#9ba3b8] border-white/10 hover:text-white',
         ]"
-        style="transform: skewX(-10deg);"
-        @click="toggleOverlay('queue')"
+        @click="selectMobileTab('queue')"
       >
-        <span style="transform: skewX(10deg);">QUEUE ({{ queue.length }})</span>
+        <UiIcon name="list-music" :size="15" />
+        <span>QUEUE ({{ queue.length }})</span>
       </button>
 
       <!-- Catalog -->
       <button
         type="button"
-        class="flex-1 h-11 border-2 font-black text-[11px] uppercase tracking-wider flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95"
+        class="flex-1 min-h-[48px] rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95"
         :class="[
-          activeOverlay === 'catalog'
-            ? 'bg-[#00e5ff] text-black border-white shadow-[2px_2px_0px_#000]'
-            : 'bg-black text-slate-300 border-white/40 hover:text-white',
+          currentTab === 'catalog'
+            ? 'bg-[#00f0ff] text-[#090b10] border-white'
+            : 'bg-[#161a25] text-[#9ba3b8] border-white/10 hover:text-white',
         ]"
-        style="transform: skewX(-10deg);"
-        @click="toggleOverlay('catalog')"
+        @click="selectMobileTab('catalog')"
       >
-        <span style="transform: skewX(10deg);">CATALOG</span>
+        <UiIcon name="search" :size="15" />
+        <span>CATALOG</span>
+      </button>
+
+      <!-- Stage -->
+      <button
+        type="button"
+        class="flex-1 min-h-[48px] rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95"
+        :class="[
+          currentTab === 'stage'
+            ? 'bg-[#d4ff00] text-[#090b10] border-white'
+            : 'bg-[#161a25] text-[#9ba3b8] border-white/10 hover:text-white',
+        ]"
+        @click="selectMobileTab('stage')"
+      >
+        <UiIcon name="radio" :size="15" />
+        <span>STAGE</span>
       </button>
 
       <!-- Lyrics -->
       <button
         type="button"
-        class="flex-1 h-11 border-2 font-black text-[11px] uppercase tracking-wider flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95"
+        class="flex-1 min-h-[48px] rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95"
         :class="[
-          activeOverlay === 'lyrics'
-            ? 'bg-[#d946ef] text-white border-white shadow-[2px_2px_0px_#000]'
-            : 'bg-black text-slate-300 border-white/40 hover:text-white',
+          currentTab === 'lyrics'
+            ? 'bg-[#d4ff00] text-[#090b10] border-white'
+            : 'bg-[#161a25] text-[#9ba3b8] border-white/10 hover:text-white',
         ]"
-        style="transform: skewX(-10deg);"
-        @click="toggleOverlay('lyrics')"
+        @click="selectMobileTab('lyrics')"
       >
-        <span style="transform: skewX(10deg);">LIRIK</span>
+        <UiIcon name="mic" :size="15" />
+        <span>LYRICS</span>
       </button>
 
-      <!-- Katalog Game -->
+      <!-- Chat -->
       <button
         type="button"
-        class="flex-1 h-11 bg-[#e60012] hover:bg-white text-white hover:text-black border-2 border-white font-black text-[11px] uppercase tracking-wider flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
-        style="transform: skewX(-10deg);"
-        @click="emit('openGameHub')"
+        class="flex-1 min-h-[48px] rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95 relative"
+        :class="[
+          currentTab === 'chat'
+            ? 'bg-[#00f0ff] text-[#090b10] border-white'
+            : jukeboxClient.unreadChatCount.value > 0
+            ? 'bg-[#ff3366] text-white border-white animate-pulse'
+            : 'bg-[#161a25] text-[#9ba3b8] border-white/10 hover:text-white',
+        ]"
+        @click="selectMobileTab('chat')"
       >
-        <span style="transform: skewX(10deg);">🎮 GAME</span>
+        <UiIcon name="message-square" :size="15" />
+        <span>CHAT</span>
+        <span
+          v-if="jukeboxClient.unreadChatCount.value > 0"
+          class="absolute -top-1.5 -right-1 px-1.5 py-0.5 rounded-full bg-white text-[#ff3366] font-mono font-bold text-[9px] border border-[#ff3366] leading-none"
+        >
+          {{ jukeboxClient.unreadChatCount.value > 99 ? '99+' : jukeboxClient.unreadChatCount.value }}
+        </span>
       </button>
-    </div>
-
-    <!-- Mobile Slide-Up Persona Overlay Sheets -->
-    <Teleport to="body">
-      <div
-        v-if="activeOverlay !== 'none'"
-        class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex flex-col justify-end p-2 sm:p-4 select-none animate-in fade-in duration-200"
-      >
-        <div class="w-full h-[88vh] max-h-[88vh] flex flex-col">
-          <!-- 1. QUEUE SHEET -->
-          <PersonaOverlayPanel
-            v-if="activeOverlay === 'queue'"
-            title="QUEUE // ANTREAN LAGU"
-            subtitle="DEMOCRATIC_PLAYLIST_SYSTEM"
-            icon="list-music"
-            color="red"
-            :badge="queue.length"
-            @close="closeOverlay"
-          >
-            <MobileQueueSection
-              class="flex-1 overflow-y-auto"
-              :queue="queue"
-              :activeListeners="activeListeners"
-              :headphoneCount="headphoneCount"
-              :myRole="myRole"
-              :currentClientId="currentClientId"
-              @openCatalog="emit('openCatalog', $event); activeOverlay = 'catalog'"
-              @upvote="handleUpvote"
-              @removeVote="emit('removeVote', $event)"
-              @removeTrack="emit('removeTrack', $event)"
-            />
-          </PersonaOverlayPanel>
-
-          <!-- 2. CATALOG SHEET -->
-          <PersonaOverlayPanel
-            v-else-if="activeOverlay === 'catalog'"
-            title="CATALOG // PENCARIAN"
-            subtitle="GLOBAL_MUSIC_ARCHIVE"
-            icon="sparkles"
-            color="cyan"
-            @close="closeOverlay"
-          >
-            <CatalogView
-              class="flex-1 overflow-y-auto"
-              :nickname="nickname"
-              :nowPlaying="nowPlaying"
-              :initialQuery="prefillSearchQuery"
-              @requestTrack="handleTrackRequested"
-            />
-          </PersonaOverlayPanel>
-
-          <!-- 3. LYRICS SHEET -->
-          <PersonaOverlayPanel
-            v-else-if="activeOverlay === 'lyrics'"
-            title="LYRICS // VOCAL KARAOKE"
-            subtitle="REALTIME_SYNCHRONIZED_TEXT"
-            icon="mic"
-            color="purple"
-            @close="closeOverlay"
-          >
-            <LyricsView
-              class="flex-1 min-h-0"
-              :track="nowPlaying"
-              :currentTime="currentTime"
-              :duration="duration"
-              :isPlaying="isPlaying"
-              :canSeek="isDjOrHost"
-              :karaokeEnabled="karaokeEnabled"
-              :karaokeLevel="karaokeLevel"
-              @seek="emit('seek', $event)"
-              @back="closeOverlay"
-            />
-          </PersonaOverlayPanel>
-        </div>
-      </div>
-    </Teleport>
+    </nav>
 
     <!-- Reaction Stream Overlay -->
-    <ReactionOverlay positionClass="bottom-24 right-3" :compact="true" />
+    <ReactionOverlay
+      positionClass="bottom-[4.75rem] right-2"
+      :compact="true"
+      :currentClientId="currentClientId"
+      @openChat="selectMobileTab('chat')"
+    />
   </div>
 </template>

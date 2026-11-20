@@ -36,7 +36,7 @@ const lbState = computed(() => jukeboxClient.lyricBombState.value);
 const pickerTimeLeft = computed(() => lbState.value?.pickerTimeLeft ?? null);
 
 const activeTab = ref<"office" | "search">("office");
-const selectedCategory = ref<string>("Semua");
+const selectedCategory = ref<string>("All");
 const officeFilterQuery = ref("");
 
 const officeTracks = ref<any[]>([]);
@@ -75,7 +75,7 @@ function isTestSongItem(item: any): boolean {
 }
 
 const categories = computed(() => {
-  const cats = new Set<string>(["Semua"]);
+  const cats = new Set<string>(["All"]);
   for (const t of officeTracks.value) {
     if (t.category) cats.add(t.category);
   }
@@ -84,7 +84,7 @@ const categories = computed(() => {
 
 const filteredOfficeTracks = computed(() => {
   let list = officeTracks.value;
-  if (selectedCategory.value !== "Semua") {
+  if (selectedCategory.value !== "All") {
     list = list.filter((t) => t.category === selectedCategory.value);
   }
   const q = officeFilterQuery.value.trim().toLowerCase();
@@ -116,10 +116,10 @@ async function loadOfficeTracks() {
             thumbnail: item.thumbnail || "",
             badge:
               item.badge ||
-              (item.playCount > 1 ? `🔥 ${item.playCount}x Diputar` : "🎵 Office Playlist"),
+              (item.playCount > 1 ? `🔥 Played ${item.playCount}x` : "🎵 Room Playlist"),
             category:
               item.category ||
-              (item.playCount >= 2 ? "Sering Diputar" : "Baru Diputar"),
+              (item.playCount >= 2 ? "Most Played" : "Recently Played"),
           }));
         return;
       }
@@ -147,8 +147,8 @@ async function loadOfficeTracks() {
               artist: item.artist,
               duration: item.duration || 210,
               thumbnail: item.thumbnail,
-              badge: item.playCount ? `🔥 ${item.playCount}x Diputar` : "Top Kantor",
-              category: (item.playCount || 1) >= 2 ? "Sering Diputar" : "Baru Diputar",
+              badge: item.playCount ? `🔥 Played ${item.playCount}x` : "Room Favorite",
+              category: (item.playCount || 1) >= 2 ? "Most Played" : "Recently Played",
             });
           }
         }
@@ -169,8 +169,8 @@ async function loadOfficeTracks() {
               artist: item.artist,
               duration: item.duration || 210,
               thumbnail: item.thumbnail,
-              badge: "⏱️ Baru Diputar",
-              category: "Baru Diputar",
+              badge: "⏱️ Recently Played",
+              category: "Recently Played",
             });
           }
         }
@@ -179,7 +179,7 @@ async function loadOfficeTracks() {
 
     officeTracks.value = combined;
   } catch (err) {
-    console.warn("Failed to load office playlist for Lyric Bomb:", err);
+    console.warn("Failed to load room playlist for Lyric Bomb:", err);
   } finally {
     isLoadingOfficeTracks.value = false;
   }
@@ -202,10 +202,10 @@ function handleSearchInput() {
         const raw = await res.json();
         searchResults.value = Array.isArray(raw) ? raw.filter((item) => !isTestSongItem(item)) : [];
       } else {
-        searchError.value = "Gagal mencari lagu. Coba lagi.";
+        searchError.value = "Failed to search tracks. Try again.";
       }
     } catch (err: any) {
-      searchError.value = err?.message || "Koneksi terputus";
+      searchError.value = err?.message || "Connection lost";
     } finally {
       isSearching.value = false;
     }
@@ -248,11 +248,11 @@ async function chooseValidatedTrack(track: any) {
     } else {
       personaAudio.playMiss();
       validationErrors.value[trackId] =
-        data.reason || "Lagu ini belum memiliki lirik tersinkronisasi waktu. Silakan pilih lagu lain.";
+        data.reason || "This track doesn't have time-synced lyrics yet. Please pick another song.";
     }
   } catch (err: any) {
     personaAudio.playMiss();
-    validationErrors.value[trackId] = "Gagal memverifikasi lirik: " + (err?.message || "Koneksi terputus");
+    validationErrors.value[trackId] = "Failed to verify lyrics: " + (err?.message || "Connection lost");
   } finally {
     validatingTrackId.value = null;
   }
@@ -275,43 +275,42 @@ onMounted(() => {
 <template>
   <div
     v-if="isOpen"
-    class="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/85 backdrop-blur-md animate-fadeIn select-none"
+    class="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-[#090b10]/85 backdrop-blur-md animate-fadeIn select-none"
   >
     <div
       ref="modalRef"
       role="dialog"
       aria-modal="true"
-      aria-label="Pilih Lagu Bom Lirik"
-      class="bg-[#121220] border-2 border-white w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl shadow-[8px_8px_0px_#000] overflow-hidden"
-      style="transform: skewX(-1deg);"
+      aria-label="Pick a Song for Lyric Bomb"
+      class="bg-[#11141d] border border-white/15 w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden"
     >
       <!-- Header -->
-      <div class="p-3.5 sm:p-5 bg-[#1a1a2e] border-b-2 border-white/20 flex items-center justify-between gap-3">
+      <div class="p-3.5 sm:p-5 bg-[#161a25] border-b border-white/10 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-10 h-10 rounded-xl bg-[#e60012] text-white flex items-center justify-center font-black border border-white text-lg shadow-sm shrink-0">
+          <div class="w-10 h-10 rounded-xl bg-[#ff3366]/20 border border-[#ff3366]/40 text-[#ff3366] flex items-center justify-center font-black text-lg shrink-0">
             💣
           </div>
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
-              <h2 class="text-sm sm:text-lg font-black italic uppercase tracking-wider text-white truncate">
-                Pilih Lagu Bom Lirik
+              <h2 class="text-sm sm:text-lg font-black uppercase tracking-wider text-white truncate font-display">
+                Pick a Song for Lyric Bomb
               </h2>
               <span
                 v-if="pickerTimeLeft !== null"
                 class="px-2 py-0.5 rounded text-[10px] font-mono font-black border uppercase"
-                :class="pickerTimeLeft <= 10 ? 'bg-rose-600 text-white border-white animate-pulse' : 'bg-amber-400/20 text-amber-300 border-amber-400/50'"
+                :class="pickerTimeLeft <= 10 ? 'bg-[#ff3366] text-white border-[#ff3366] animate-pulse' : 'bg-[#ffb800]/15 text-[#ffb800] border-[#ffb800]/40'"
               >
                 ⏳ {{ pickerTimeLeft }}s
               </span>
               <span
                 v-else
-                class="px-2 py-0.5 rounded text-[10px] font-mono font-black border uppercase bg-cyan-400/20 text-cyan-300 border-cyan-400/50"
+                class="px-2 py-0.5 rounded text-[10px] font-mono font-black border uppercase bg-[#00f0ff]/15 text-[#00f0ff] border-[#00f0ff]/40"
               >
-                🎧 Santai Memilih
+                🎧 Take Your Time
               </span>
             </div>
-            <p class="text-[11px] text-cyan-400 font-mono truncate">
-              Pilih dari Office Playlist yang sudah diputar di player ini, atau cari di YouTube Music!
+            <p class="text-[11px] text-[#00f0ff] font-mono truncate">
+              Pick from songs already played in the room, or search YouTube Music!
             </p>
           </div>
         </div>
@@ -320,8 +319,8 @@ onMounted(() => {
           <button
             type="button"
             @click="handleSurpriseMe"
-            class="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-black font-black text-[11px] uppercase tracking-wider border border-white rounded-xl shadow-[2px_2px_0px_#000] active:scale-95 transition-all cursor-pointer flex items-center gap-1"
-            title="Pilihkan lagu acak dari Office Playlist secara instan"
+            class="px-3 py-1.5 bg-[#d4ff00] hover:bg-white text-[#090b10] font-black text-[11px] uppercase tracking-wider rounded-lg active:scale-95 transition-all cursor-pointer flex items-center gap-1"
+            title="Instantly pick a random song from the Room Playlist"
           >
             <span>🎲</span>
             <span class="hidden sm:inline">Surprise Me</span>
@@ -331,7 +330,7 @@ onMounted(() => {
             type="button"
             @click="$emit('close')"
             class="h-8 px-2.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
-            aria-label="Tutup pencarian lagu (Esc)"
+            aria-label="Close song picker (Esc)"
           >
             <span class="kbd-badge text-[9px]">Esc</span>
             <UiIcon name="x" class="w-4 h-4" />
@@ -340,31 +339,31 @@ onMounted(() => {
       </div>
 
       <!-- Tab Buttons -->
-      <div class="grid grid-cols-2 border-b border-white/10 bg-black/40 p-2 gap-1.5 sm:gap-2">
+      <div class="grid grid-cols-2 border-b border-white/10 bg-[#090b10] p-2 gap-2">
         <button
           type="button"
           @click="activeTab = 'office'; personaAudio.playCursor()"
-          class="py-2 px-2 sm:px-3 rounded-lg font-black text-[10px] sm:text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-          :class="activeTab === 'office' ? 'bg-amber-400 text-black border border-white shadow-[2px_2px_0px_#000]' : 'text-slate-400 hover:text-white bg-white/5'"
+          class="py-2 px-3 rounded-lg font-black text-[10px] sm:text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          :class="activeTab === 'office' ? 'bg-[#d4ff00] text-[#090b10]' : 'text-slate-400 hover:text-white bg-[#161a25]'"
         >
-          <span>🎵 Office Playlist ({{ officeTracks.length }})</span>
+          <span>🎵 Room Playlist ({{ officeTracks.length }})</span>
         </button>
         <button
           type="button"
           @click="activeTab = 'search'; personaAudio.playCursor()"
-          class="py-2 px-2 sm:px-3 rounded-lg font-black text-[10px] sm:text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-          :class="activeTab === 'search' ? 'bg-cyan-400 text-black border border-white shadow-[2px_2px_0px_#000]' : 'text-slate-400 hover:text-white bg-white/5'"
+          class="py-2 px-3 rounded-lg font-black text-[10px] sm:text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+          :class="activeTab === 'search' ? 'bg-[#00f0ff] text-[#090b10]' : 'text-slate-400 hover:text-white bg-[#161a25]'"
         >
-          <span>🔍 Cari Lagu Baru</span>
+          <span>🔍 Search New Song</span>
         </button>
       </div>
 
       <!-- Body / Scroll Area -->
       <div class="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
-        <!-- TAB 1: OFFICE PLAYLIST -->
+        <!-- TAB 1: ROOM PLAYLIST -->
         <div v-if="activeTab === 'office'" class="space-y-3">
-          <div class="bg-amber-950/30 border border-amber-400/30 p-2.5 rounded-xl text-[11px] text-amber-200 flex items-center justify-between gap-2">
-            <span>🎵 Daftar lagu yang sudah diputar rekan kantor di player ini. Sistem akan memverifikasi liriknya otomatis!</span>
+          <div class="bg-[#d4ff00]/10 border border-[#d4ff00]/30 p-2.5 rounded-xl text-[11px] text-[#d4ff00] flex items-center justify-between gap-2">
+            <span>🎵 Tracks recently played in this room. Lyrics will be verified automatically!</span>
           </div>
 
           <!-- Filter Bar & Category Pills -->
@@ -376,7 +375,7 @@ onMounted(() => {
                 type="button"
                 @click="selectedCategory = cat; personaAudio.playCursor()"
                 class="px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase whitespace-nowrap border transition-all cursor-pointer"
-                :class="selectedCategory === cat ? 'bg-amber-400 text-black border-white shadow-sm' : 'bg-[#181828] text-slate-300 border-white/15 hover:border-white/40'"
+                :class="selectedCategory === cat ? 'bg-[#d4ff00] text-[#090b10] border-[#d4ff00]' : 'bg-[#161a25] text-slate-300 border-white/15 hover:border-white/35'"
               >
                 {{ cat }}
               </button>
@@ -385,20 +384,20 @@ onMounted(() => {
             <input
               v-model="officeFilterQuery"
               type="text"
-              placeholder="Filter lagu kantor..."
-              class="w-full sm:w-56 bg-[#0d0d18] border border-white/25 focus:border-amber-400 px-3 py-1.5 rounded-xl text-xs text-white placeholder-slate-500 outline-none"
+              placeholder="Filter room tracks..."
+              class="w-full sm:w-56 bg-[#090b10] border border-white/20 focus:border-[#d4ff00] px-3 py-1.5 rounded-lg text-xs text-white placeholder-slate-500 outline-none"
             />
           </div>
 
           <div v-if="isLoadingOfficeTracks" class="py-12 text-center text-slate-400 font-mono text-xs">
-            Memuat Office Playlist...
+            Loading Room Playlist...
           </div>
 
           <div v-else-if="filteredOfficeTracks.length > 0" class="space-y-2">
             <div
               v-for="track in filteredOfficeTracks"
               :key="track.id"
-              class="bg-[#181828] border border-white/20 hover:border-amber-400/60 p-3 rounded-xl flex flex-col gap-2 transition-all"
+              class="bg-[#161a25] border border-white/10 hover:border-[#d4ff00]/50 p-3 rounded-xl flex flex-col gap-2 transition-all"
             >
               <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 overflow-hidden">
@@ -409,7 +408,7 @@ onMounted(() => {
                     alt="art"
                   />
                   <div class="overflow-hidden">
-                    <span class="text-[9px] font-mono text-amber-300 uppercase">{{ track.badge }}</span>
+                    <span class="text-[9px] font-mono text-[#ffb800] uppercase">{{ track.badge }}</span>
                     <h4 class="text-sm font-black text-white truncate">{{ track.title }}</h4>
                     <p class="text-xs text-slate-400 truncate">{{ track.artist }}</p>
                   </div>
@@ -419,16 +418,16 @@ onMounted(() => {
                   type="button"
                   :disabled="validatingTrackId === track.id"
                   @click="chooseValidatedTrack(track)"
-                  class="px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider shrink-0 transition-all border border-white bg-amber-400 hover:bg-amber-300 text-black cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+                  class="px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider shrink-0 transition-all bg-[#d4ff00] hover:bg-white text-[#090b10] cursor-pointer disabled:opacity-50 disabled:cursor-wait"
                 >
-                  <span v-if="validatingTrackId === track.id" class="animate-pulse">Cek Lirik...</span>
-                  <span v-else>Pilih Lagu</span>
+                  <span v-if="validatingTrackId === track.id" class="animate-pulse">Checking Lyrics...</span>
+                  <span v-else>Select Song</span>
                 </button>
               </div>
 
               <div
                 v-if="validationErrors[track.id]"
-                class="bg-rose-950/50 border border-rose-500/40 p-2 rounded-lg text-[11px] text-rose-300 font-mono flex items-center gap-2"
+                class="bg-[#ff3366]/15 border border-[#ff3366]/40 p-2 rounded-lg text-[11px] text-rose-200 font-mono flex items-center gap-2"
               >
                 <span>⚠️</span>
                 <span>{{ validationErrors[track.id] }}</span>
@@ -437,7 +436,7 @@ onMounted(() => {
           </div>
 
           <div v-else class="py-8 text-center text-slate-400 text-xs font-mono">
-            Tidak ada lagu yang cocok di Office Playlist. Gunakan tab Cari Lagu Baru!
+            No matching songs in the Room Playlist. Try the Search New Song tab!
           </div>
         </div>
 
@@ -449,17 +448,17 @@ onMounted(() => {
               v-model="searchQuery"
               @input="handleSearchInput"
               type="text"
-              placeholder="Ketik judul lagu atau artis (misal: Sheila on 7, Hindia, YOASOBI, Queen)..."
-              class="w-full bg-[#0d0d18] border-2 border-white/30 focus:border-cyan-400 px-4 py-2.5 rounded-xl text-sm text-white placeholder-slate-500 outline-none"
+              placeholder="Enter a song title or artist (e.g., Coldplay, YOASOBI, Queen, Sheila On 7)..."
+              class="w-full bg-[#090b10] border border-white/20 focus:border-[#00f0ff] px-4 py-2.5 rounded-xl text-sm text-white placeholder-slate-500 outline-none"
             />
-            <div v-if="isSearching" class="absolute right-3 top-3 text-cyan-400 text-xs font-mono animate-pulse">
-              Mencari lagu...
+            <div v-if="isSearching" class="absolute right-3 top-3 text-[#00f0ff] text-xs font-mono animate-pulse">
+              Searching songs...
             </div>
           </div>
 
-          <div class="bg-cyan-950/40 border border-cyan-500/30 p-2.5 rounded-xl text-[11px] text-cyan-300 flex items-start gap-2">
+          <div class="bg-[#00f0ff]/10 border border-[#00f0ff]/30 p-2.5 rounded-xl text-[11px] text-[#00f0ff] flex items-start gap-2">
             <span class="text-sm">💡</span>
-            <span>Mendukung lagu Indonesia, Barat, maupun Jepang/Anime (otomatis Romaji!). Sistem akan memvalidasi lirik saat kamu klik "Pilih Lagu".</span>
+            <span>Supports Indonesian, English, and Japanese/Anime tracks (with automatic Romaji!). Lyrics are verified as soon as you click "Select Song".</span>
           </div>
 
           <!-- Results -->
@@ -467,7 +466,7 @@ onMounted(() => {
             <div
               v-for="track in searchResults"
               :key="track.id"
-              class="bg-[#181828] border border-white/20 hover:border-cyan-400/50 p-3 rounded-xl flex flex-col gap-2 transition-all"
+              class="bg-[#161a25] border border-white/10 hover:border-[#00f0ff]/50 p-3 rounded-xl flex flex-col gap-2 transition-all"
             >
               <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 overflow-hidden">
@@ -487,30 +486,30 @@ onMounted(() => {
                   type="button"
                   :disabled="validatingTrackId === track.id"
                   @click="chooseValidatedTrack(track)"
-                  class="px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider shrink-0 transition-all border border-white bg-cyan-400 hover:bg-cyan-300 text-black cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+                  class="px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider shrink-0 transition-all bg-[#00f0ff] hover:bg-white text-[#090b10] cursor-pointer disabled:opacity-50 disabled:cursor-wait"
                 >
                   <span v-if="validatingTrackId === track.id" class="flex items-center gap-1.5 animate-pulse">
-                    <span>Memeriksa lirik...</span>
+                    <span>Checking lyrics...</span>
                   </span>
-                  <span v-else>Pilih Lagu</span>
+                  <span v-else>Select Song</span>
                 </button>
               </div>
 
               <!-- Error Reason Banner if validation fails on this song -->
               <div
                 v-if="validationErrors[track.id]"
-                class="bg-rose-950/50 border border-rose-500/40 p-2 rounded-lg text-[11px] text-rose-300 font-mono flex items-center gap-2"
+                class="bg-[#ff3366]/15 border border-[#ff3366]/40 p-2 rounded-lg text-[11px] text-rose-200 font-mono flex items-center gap-2"
               >
                 <span>⚠️</span>
                 <span>{{ validationErrors[track.id] }}</span>
               </div>
             </div>
           </div>
-          <div v-else-if="searchError" class="py-8 text-center text-rose-400 text-xs font-mono">
+          <div v-else-if="searchError" class="py-8 text-center text-[#ff3366] text-xs font-mono">
             {{ searchError }}
           </div>
           <div v-else-if="searchQuery.trim() && !isSearching" class="py-8 text-center text-slate-400 text-xs font-mono">
-            Tidak ada lagu ditemukan. Coba kata kunci lain atau pilih dari Office Playlist.
+            No songs found. Try a different search or pick from the Room Playlist.
           </div>
         </div>
       </div>

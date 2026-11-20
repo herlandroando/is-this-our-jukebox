@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import type { MemberRole } from "../../../shared/types.ts";
 import UiIcon from "../../UiIcon.vue";
+import { jukeboxClient } from "../../../shared/ws.ts";
 
 const props = defineProps<{
   status: string;
@@ -15,6 +16,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "openPasscodeModal"): void;
   (e: "updateNickname", nickname: string): void;
+  (e: "openChat"): void;
+  (e: "openGameHub"): void;
 }>();
 
 const isNicknameModalOpen = ref(false);
@@ -33,106 +36,132 @@ function saveNickname() {
 </script>
 
 <template>
-  <header
-    class="shrink-0 px-3.5 py-2.5 bg-[#0b0b14] border-2 border-white flex items-center justify-between gap-2 shadow-[4px_4px_0px_#000000] relative z-30 select-none"
-    style="transform: skewX(-2deg);"
-  >
-    <!-- Left: Brand Icon + Title + Live Dot -->
-    <div class="flex items-center gap-2 min-w-0" style="transform: skewX(2deg);">
-      <div
-        class="w-7 h-7 border-2 border-white flex items-center justify-center bg-[#e60012] shrink-0 shadow-[2px_2px_0px_#000]"
-        style="transform: skewX(-10deg);"
-      >
+  <header class="shrink-0 px-2.5 py-2 bg-[#11141d] border-2 border-white/18 rounded-xl flex items-center justify-between gap-2 shadow-[4px_4px_0px_#000000] relative z-30 select-none overflow-hidden">
+    <!-- Left: Brand Icon + Live Status -->
+    <div class="flex items-center gap-2 flex-1 min-w-0 overflow-hidden">
+      <div class="w-7 h-7 rounded-md border border-white flex items-center justify-center bg-[#d4ff00] shrink-0 shadow-[2px_2px_0px_#000] overflow-hidden">
         <img src="/logo.png" alt="Logo" class="w-full h-full object-cover p-0.5" />
       </div>
 
       <div class="flex flex-col min-w-0 justify-center">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <span class="text-xs font-black italic tracking-tight text-white uppercase whitespace-nowrap">
-            JUKEBOX <span class="text-[#e60012]">P5</span>
+        <div class="flex items-center gap-1 min-w-0">
+          <span class="font-display text-xs font-bold tracking-wide text-white uppercase truncate">
+            JUKEBOX <span class="text-[#d4ff00]">V2</span>
           </span>
           <span
             class="w-1.5 h-1.5 rounded-full shrink-0"
-            :class="status === 'connected' ? 'bg-[#10b981] shadow-[0_0_6px_#10b981] animate-pulse' : 'bg-amber-400'"
+            :class="status === 'connected' ? 'bg-[#10b981] shadow-[0_0_6px_#10b981] animate-pulse' : 'bg-[#ffb800]'"
           ></span>
         </div>
 
-        <div class="flex items-center gap-1 text-[9px] font-mono font-bold text-slate-300">
-          <span class="text-emerald-400">{{ status === 'connected' ? 'LIVE' : 'SYNC' }}</span>
+        <div class="flex items-center gap-1 text-[9px] font-mono font-semibold text-[#9ba3b8] truncate">
+          <span class="text-[#10b981] shrink-0">{{ status === 'connected' ? 'LIVE' : 'SYNC' }}</span>
           <span>•</span>
-          <span class="tabular-nums">{{ activeListeners }}P</span>
-          <span v-if="headphoneCount > 0" class="text-emerald-400 ml-0.5">🎧 {{ headphoneCount }}</span>
+          <span class="tabular-nums shrink-0">{{ activeListeners }}P</span>
+          <span v-if="headphoneCount > 0" class="text-[#00f0ff] ml-0.5 shrink-0">• {{ headphoneCount }} HP</span>
         </div>
       </div>
     </div>
 
-    <!-- Right: Role Badge + Nickname Pill -->
-    <div class="flex items-center gap-1.5 shrink-0" style="transform: skewX(2deg);">
+    <!-- Right: Arcade + Chat + Role + Nickname -->
+    <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+      <!-- Arcade Quick Trigger -->
+      <button
+        type="button"
+        class="h-7.5 sm:h-8 px-2 rounded-lg border border-white/20 bg-[#161a25] text-[#f4f6fb] hover:border-[#d4ff00] font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95"
+        title="Open Arcade Games"
+        @click="emit('openGameHub')"
+      >
+        <UiIcon name="gamepad" :size="13" class="text-[#d4ff00]" />
+        <span class="hidden min-[440px]:inline">ARCADE</span>
+      </button>
+
+      <!-- Chat Quick Trigger -->
+      <button
+        type="button"
+        class="h-7.5 sm:h-8 px-2 rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95 relative"
+        :class="[
+          jukeboxClient.unreadChatCount.value > 0
+            ? 'bg-[#ff3366] text-white border-white animate-pulse'
+            : 'bg-[#161a25] text-[#f4f6fb] border-white/20 hover:border-[#00f0ff]'
+        ]"
+        title="Open Chat"
+        @click="emit('openChat')"
+      >
+        <UiIcon name="message-square" :size="12" />
+        <span
+          v-if="jukeboxClient.unreadChatCount.value > 0"
+          class="px-1 py-0.2 rounded-full bg-white text-[#ff3366] font-mono font-bold text-[9px] leading-none"
+        >
+          {{ jukeboxClient.unreadChatCount.value > 99 ? '99+' : jukeboxClient.unreadChatCount.value }}
+        </span>
+      </button>
+
       <!-- Role Badge Button -->
       <button
         type="button"
-        class="h-7 px-2 border-2 border-white font-black text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
+        class="h-7.5 sm:h-8 px-1.5 sm:px-2 rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95"
         :class="[
-          myRole === 'host' ? 'bg-amber-400 text-black' : myRole === 'dj' ? 'bg-[#00e5ff] text-black' : 'bg-black text-white',
+          myRole === 'host'
+            ? 'bg-[#ffb800] text-[#090b10] border-white'
+            : myRole === 'dj'
+            ? 'bg-[#00f0ff] text-[#090b10] border-white'
+            : 'bg-[#161a25] text-white border-white/25',
         ]"
-        style="transform: skewX(-10deg);"
-        :title="`Role: ${myRole.toUpperCase()} (Tap untuk kode DJ/Host)`"
+        :title="`Role: ${myRole.toUpperCase()} (Tap for DJ/Host passcode)`"
         @click="emit('openPasscodeModal')"
       >
-        <UiIcon v-if="myRole === 'host'" name="crown" :size="10" />
-        <UiIcon v-else-if="myRole === 'dj'" name="mic" :size="10" />
-        <UiIcon v-else name="user" :size="10" />
-        <span>{{ myRole }}</span>
+        <UiIcon v-if="myRole === 'host'" name="crown" :size="11" />
+        <UiIcon v-else-if="myRole === 'dj'" name="mic" :size="11" />
+        <UiIcon v-else name="user" :size="11" />
+        <span class="hidden min-[400px]:inline">{{ myRole }}</span>
+        <span class="min-[400px]:hidden">{{ myRole === 'member' ? 'MBR' : myRole }}</span>
       </button>
 
       <!-- Nickname Pill Button -->
       <button
         type="button"
-        class="h-7 px-2.5 bg-black border-2 border-white/60 text-white font-bold text-[10px] flex items-center gap-1 active:scale-95 transition-all cursor-pointer shadow-[2px_2px_0px_#000]"
-        style="transform: skewX(-10deg);"
-        title="Ubah nama panggilan"
+        class="h-7.5 sm:h-8 px-1.5 sm:px-2 bg-[#090b10] border border-white/25 text-white font-semibold text-[10px] rounded-lg flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+        title="Change nickname"
         @click="openEditNickname"
       >
-        <span class="max-w-[90px] truncate font-medium">{{ nickname }}</span>
+        <span class="max-w-[54px] min-[420px]:max-w-[74px] truncate">{{ nickname }}</span>
       </button>
     </div>
 
-    <!-- Mobile Nickname Prompt Dialog (Persona 5 style) -->
+    <!-- Mobile Nickname Dialog -->
     <div
       v-if="isNicknameModalOpen"
-      class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+      class="fixed inset-0 z-50 bg-[#090b10]/85 backdrop-blur-sm flex items-center justify-center p-4"
       @click.self="isNicknameModalOpen = false"
     >
-      <div
-        class="w-full max-w-xs p-5 bg-[#0b0b14] border-4 border-white flex flex-col gap-3 shadow-[8px_8px_0px_#000]"
-        style="transform: skewX(-2deg);"
-      >
-        <div class="flex items-center justify-between border-b-2 border-white/20 pb-2">
-          <h3 class="text-xs font-black italic uppercase text-white tracking-wide flex items-center gap-1.5">
-            <span class="text-[#e60012]">★</span>
+      <div class="w-full max-w-xs p-5 bg-[#11141d] border-2 border-[#d4ff00] rounded-xl flex flex-col gap-3 shadow-[6px_6px_0px_#000]">
+        <div class="flex items-center justify-between border-b border-white/15 pb-2">
+          <h3 class="font-display text-sm font-bold uppercase text-white tracking-wide flex items-center gap-1.5">
+            <UiIcon name="user" :size="14" class="text-[#d4ff00]" />
             <span>SET NICKNAME</span>
           </h3>
           <button
             type="button"
-            class="w-6 h-6 bg-[#e60012] text-white border border-white font-black text-xs flex items-center justify-center active:scale-90"
+            class="w-7 h-7 rounded bg-[#161a25] hover:bg-[#ff3366] text-white border border-white/20 flex items-center justify-center active:scale-90"
             @click="isNicknameModalOpen = false"
           >
-            ✕
+            <UiIcon name="x" :size="13" />
           </button>
         </div>
 
-        <p class="text-[11px] text-slate-300 font-medium">
-          Nama ini tampil saat kamu request lagu dan voting di antrean.
+        <p class="text-[11px] text-[#9ba3b8]">
+          Shown whenever you request tracks or vote in the queue.
         </p>
 
-        <div class="bg-black border-2 border-white p-2">
+        <div class="bg-[#090b10] border border-white/25 focus-within:border-[#d4ff00] rounded-lg px-3 py-2">
           <input
             v-model="nicknameInput"
             type="text"
-            placeholder="Ketik nama kamu..."
+            placeholder="Enter your name..."
             maxlength="20"
             autofocus
-            class="w-full bg-transparent border-none outline-none text-xs text-white font-bold"
+            class="w-full bg-transparent border-none outline-none text-xs text-white font-semibold"
             @keyup.enter="saveNickname"
           />
         </div>
@@ -140,17 +169,17 @@ function saveNickname() {
         <div class="flex items-center justify-end gap-2 pt-1">
           <button
             type="button"
-            class="px-3 py-1 bg-black border border-white/40 text-xs font-bold text-slate-300"
+            class="btn-secondary text-xs px-3 py-1.5"
             @click="isNicknameModalOpen = false"
           >
-            Batal
+            Cancel
           </button>
           <button
             type="button"
-            class="px-4 py-1 bg-[#e60012] border-2 border-white text-xs font-black text-white uppercase active:scale-95 shadow-[2px_2px_0px_#000]"
+            class="btn-primary text-xs px-4 py-1.5"
             @click="saveNickname"
           >
-            Simpan
+            Save
           </button>
         </div>
       </div>

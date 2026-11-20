@@ -15,17 +15,21 @@ const props = withDefaults(
   }
 );
 
+const emit = defineEmits<{
+  (e: "openChat"): void;
+}>();
+
 const { onComboSurge } = useJukeChanMood();
 
 const PRESET_EMOJIS = ["🔥", "❤️", "💃", "🎸", "💀", "🎉"];
 
 const QUICK_CHIPS = [
-  "SIKAT BRO! 🔥",
-  "Nostalgia parah 🥹",
-  "Volume naikin! 🔊",
-  "Vibing pol 💃",
-  "Lagu galau kantor 😭",
-  "Gokil lagunya ⚡",
+  "CRANK IT UP! 🔥",
+  "Pure nostalgia 🥹",
+  "Turn it up! 🔊",
+  "Absolute vibe 💃",
+  "Deep in my feelings 😭",
+  "Total banger ⚡",
 ];
 
 const emojiCombos = ref<Record<string, number>>({});
@@ -103,7 +107,7 @@ onBeforeUnmount(() => {
   <div class="reaction-dock-container relative select-none">
     <!-- Main Dock Bar -->
     <div
-      class="reaction-dock glass-panel px-2 sm:px-3 py-1.5 rounded-2xl flex items-center gap-1 sm:gap-1.5 shadow-xl border-white/10 backdrop-blur-xl"
+      class="reaction-dock bg-[#11141d] px-2 sm:px-3 py-1.5 rounded-xl flex items-center gap-1 sm:gap-1.5 border border-white/18 shadow-[3px_3px_0px_#000]"
     >
       <!-- Mini Juke-chan Companion Avatar -->
       <div class="mr-0.5 sm:mr-1 shrink-0 flex items-center">
@@ -116,9 +120,9 @@ onBeforeUnmount(() => {
           v-for="emoji in PRESET_EMOJIS"
           :key="emoji"
           type="button"
-          class="reaction-btn relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-lg sm:text-xl hover:bg-white/10 active:scale-80 transition-all cursor-pointer"
+          class="reaction-btn relative w-8 h-8 rounded-lg flex items-center justify-center text-lg hover:bg-white/10 active:scale-80 transition-all cursor-pointer"
           :class="{
-            'bg-white/15 scale-110 shadow-[0_0_12px_rgba(255,255,255,0.2)]':
+            'bg-[#d4ff00]/20 border border-[#d4ff00]/50 scale-105':
               (emojiCombos[emoji] || 0) > 1,
           }"
           :title="`React ${emoji}`"
@@ -127,10 +131,9 @@ onBeforeUnmount(() => {
         >
           <span class="select-none transform transition-transform duration-75">{{ emoji }}</span>
 
-          <!-- Active Combo Badge Indicator -->
           <span
             v-if="(emojiCombos[emoji] || 0) > 1"
-            class="combo-pill absolute -top-2.5 -right-1 text-[9px] font-black px-1.5 py-0.2 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-lg pointer-events-none animate-pulse"
+            class="combo-pill absolute -top-2 -right-1 text-[9px] font-mono font-bold px-1 rounded bg-[#d4ff00] text-[#090b10] shadow pointer-events-none"
           >
             x{{ emojiCombos[emoji] }}
           </span>
@@ -138,24 +141,34 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Divider -->
-      <div class="h-5 w-px bg-white/10 mx-0.5 shrink-0"></div>
+      <div class="h-5 w-px bg-white/12 mx-0.5 shrink-0"></div>
 
       <!-- Shoutout Chat Trigger Button -->
       <button
         type="button"
-        class="glass-pill px-2 sm:px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-200 hover:text-white hover:border-white/20 active:scale-95 transition-all cursor-pointer shrink-0"
-        :class="{ 'bg-indigo-600/30 border-indigo-400/40 text-indigo-200': isShoutoutOpen }"
-        title="Send a quick shoutout message to the room"
-        @click="isShoutoutOpen = !isShoutoutOpen"
+        class="px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 font-display text-xs font-bold uppercase active:scale-95 transition-all cursor-pointer shrink-0 relative"
+        :class="[
+          jukeboxClient.unreadChatCount.value > 0
+            ? 'bg-[#ff3366] text-white border-white animate-pulse'
+            : 'bg-[#161a25] text-[#f4f6fb] border-white/15 hover:border-[#00f0ff]'
+        ]"
+        title="Open Room Chat & Activity Log"
+        @click="emit('openChat')"
       >
-        <UiIcon name="message-square" :size="13" class="text-indigo-400" />
-        <span class="hidden sm:inline">Shoutout</span>
+        <UiIcon name="message-square" :size="13" :class="jukeboxClient.unreadChatCount.value > 0 ? 'text-white' : 'text-[#00f0ff]'" />
+        <span class="hidden sm:inline">Chat</span>
+        <span
+          v-if="jukeboxClient.unreadChatCount.value > 0"
+          class="px-1.5 py-0.2 rounded-full bg-white text-[#ff3366] font-mono text-[9px] font-bold"
+        >
+          {{ jukeboxClient.unreadChatCount.value > 99 ? '99+' : jukeboxClient.unreadChatCount.value }}
+        </span>
       </button>
 
       <!-- Reaction Sound FX Mute Toggle -->
       <button
         type="button"
-        class="w-7 h-7 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-200 active:scale-90 transition-all cursor-pointer shrink-0"
+        class="w-7 h-7 rounded-lg bg-[#161a25] border border-white/15 flex items-center justify-center text-[#9ba3b8] hover:text-white active:scale-90 transition-all cursor-pointer shrink-0"
         :title="
           reactionSoundEngine.isSoundEnabled.value
             ? 'Reaction sound FX is ON (click to mute)'
@@ -166,7 +179,7 @@ onBeforeUnmount(() => {
         <UiIcon
           :name="reactionSoundEngine.isSoundEnabled.value ? 'volume-2' : 'volume-x'"
           :size="13"
-          :class="{ 'text-indigo-400': reactionSoundEngine.isSoundEnabled.value }"
+          :class="{ 'text-[#d4ff00]': reactionSoundEngine.isSoundEnabled.value }"
         />
       </button>
     </div>
@@ -175,53 +188,50 @@ onBeforeUnmount(() => {
     <transition name="popover">
       <div
         v-if="isShoutoutOpen"
-        class="shoutout-popover absolute bottom-full mb-2.5 right-0 z-50 w-[300px] sm:w-[360px] p-3.5 rounded-3xl bg-slate-950/95 border border-white/15 backdrop-blur-2xl shadow-[0_16px_48px_rgba(0,0,0,0.7)] flex flex-col gap-3"
+        class="shoutout-popover absolute bottom-full mb-2.5 right-0 z-50 w-[300px] sm:w-[360px] p-3.5 rounded-xl bg-[#11141d] border-2 border-[#d4ff00] shadow-[6px_6px_0px_#000] flex flex-col gap-3"
       >
-        <!-- Popover Header -->
         <div class="flex items-center justify-between">
-          <div class="flex items-center gap-1.5 text-xs font-black tracking-wide text-white uppercase">
-            <UiIcon name="sparkles" :size="13" class="text-amber-400" />
+          <div class="flex items-center gap-1.5 font-display text-xs font-bold tracking-wide text-white uppercase">
+            <UiIcon name="sparkles" :size="13" class="text-[#d4ff00]" />
             <span>Room Shoutout</span>
           </div>
           <button
             type="button"
-            class="text-slate-400 hover:text-white text-xs p-1 cursor-pointer"
+            class="text-[#9ba3b8] hover:text-white text-xs p-1 cursor-pointer"
             @click="isShoutoutOpen = false"
           >
             <UiIcon name="x" :size="13" />
           </button>
         </div>
 
-        <!-- Quick Preset Chips -->
         <div class="flex flex-wrap gap-1.5">
           <button
             v-for="chip in QUICK_CHIPS"
             :key="chip"
             type="button"
-            class="px-2.5 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-300 hover:text-white transition-all active:scale-95 cursor-pointer"
+            class="px-2.5 py-1 rounded-md bg-[#161a25] hover:border-[#d4ff00] border border-white/15 text-[11px] font-semibold text-[#9ba3b8] hover:text-white transition-all active:scale-95 cursor-pointer"
             @click="sendShoutoutMessage(chip)"
           >
             {{ chip }}
           </button>
         </div>
 
-        <!-- Custom Input & Send -->
         <div class="flex items-center gap-2 pt-1 border-t border-white/10">
           <input
             v-model="customShoutout"
             type="text"
             maxlength="60"
-            placeholder="Ketik pesan singkat... (maks 60)"
-            class="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
+            placeholder="Write a quick shoutout... (max 60)"
+            class="flex-1 bg-[#090b10] border border-white/20 rounded-lg px-3 py-1.5 text-xs text-white placeholder-[#6c748a] focus:outline-none focus:border-[#d4ff00] transition-colors"
             @keydown="handleKeydown"
           />
           <button
             type="button"
-            class="btn-primary px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+            class="btn-primary px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
             :disabled="!customShoutout.trim() || isSubmitting"
             @click="sendShoutoutMessage(customShoutout)"
           >
-            <span>Kirim</span>
+            <span>Send</span>
             <UiIcon name="send" :size="11" />
           </button>
         </div>

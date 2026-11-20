@@ -20,9 +20,9 @@ let cachedGradient: CanvasGradient | null = null;
 function getGradient(ctx: CanvasRenderingContext2D, height: number): CanvasGradient {
   if (!cachedGradient) {
     cachedGradient = ctx.createLinearGradient(0, height, 0, 0);
-    cachedGradient.addColorStop(0, "rgba(99, 102, 241, 0.35)");
-    cachedGradient.addColorStop(0.65, "rgba(139, 92, 246, 0.85)");
-    cachedGradient.addColorStop(1, "rgba(217, 70, 239, 1)");
+    cachedGradient.addColorStop(0, "rgba(0, 240, 255, 0.45)");
+    cachedGradient.addColorStop(0.65, "rgba(212, 255, 0, 0.92)");
+    cachedGradient.addColorStop(1, "rgba(255, 51, 102, 1)");
   }
   return cachedGradient;
 }
@@ -171,8 +171,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  opacity: 0.9;
-  filter: drop-shadow(0 2px 8px rgba(99, 102, 241, 0.25));
+  opacity: 0.95;
+  filter: drop-shadow(0 2px 8px rgba(212, 255, 0, 0.25));
 }
 
 canvas {

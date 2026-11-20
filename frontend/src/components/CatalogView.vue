@@ -39,18 +39,6 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let searchAbortController: AbortController | null = null;
 let relatedAbortController: AbortController | null = null;
 
-const quickVibes = [
-  { label: "Sheila On 7", query: "Sheila On 7 Dan" },
-  { label: "Dewa 19", query: "Dewa 19 Kangen" },
-  { label: "Queen", query: "Queen Bohemian Rhapsody" },
-  { label: "Coldplay", query: "Coldplay Fix You" },
-  { label: "Bruno Mars", query: "Bruno Mars Just The Way You Are" },
-  { label: "Indie Indo", query: "Hindia Rumah Ke Rumah" },
-  { label: "City Pop", query: "Miki Matsubara Stay With Me" },
-  { label: "Anime Hits", query: "Yoasobi Idol" },
-  { label: "Lofi Chill", query: "Lofi Hip Hop beats" },
-];
-
 function performSearch() {
   if (searchAbortController) {
     searchAbortController.abort();
@@ -183,12 +171,6 @@ function handleToggleFavorite(track: SearchResult) {
   }
 }
 
-function handleVibeClick(vibeQuery: string) {
-  query.value = vibeQuery;
-  performSearch();
-  searchInputRef.value?.focus();
-}
-
 function clearSearch() {
   query.value = "";
   searchResults.value = [];
@@ -229,38 +211,38 @@ function handleImageError(e: Event, track: SearchResult) {
 </script>
 
 <template>
-  <div class="catalog-page flex flex-col gap-5 text-slate-100">
-    <!-- Sticky Search Panel with Tactile Controls (Anime Sci-Fi HUD) -->
-    <div class="sticky top-2 z-20 glass-panel p-3.5 sm:p-4 rounded-3xl flex flex-col gap-3 shadow-xl backdrop-blur-2xl border-white/10">
-      <!-- Sci-Fi HUD Header Tag -->
-      <div class="flex items-center justify-between px-1 text-[10px] font-mono font-bold tracking-wider uppercase text-slate-400">
-        <span class="flex items-center gap-1.5 text-indigo-400">
-          <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span>
-          <span>[CATALOG.DB // ARCHIVE_DISCOVERY]</span>
+  <div class="catalog-page flex flex-col gap-5 text-[#f4f6fb]">
+    <!-- Sticky Search Panel with Tactical Controls -->
+    <div class="sticky top-1 z-20 bg-[#11141d]/95 p-3.5 sm:p-4 rounded-xl border-2 border-white/18 flex flex-col gap-3 shadow-[4px_4px_0px_#000] backdrop-blur-xl">
+      <!-- HUD Header Tag -->
+      <div class="flex items-center justify-between px-0.5 text-[10px] font-mono font-bold tracking-wider uppercase text-[#9ba3b8]">
+        <span class="flex items-center gap-1.5 text-[#d4ff00]">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#d4ff00] animate-pulse"></span>
+          <span>MUSIC CATALOG // SEARCH</span>
         </span>
-        <span class="text-slate-500 hidden sm:inline">1-TAP FAST QUEUE</span>
+        <span class="text-[#00f0ff] hidden sm:inline">1-TAP QUEUE</span>
       </div>
 
       <!-- Search Input Capsule -->
-      <div class="relative flex items-center bg-obsidian-900/80 border border-white/10 rounded-2xl px-3.5 py-2.5 shadow-inner transition-all focus-within:border-indigo-400/60 focus-within:shadow-[0_0_20px_rgba(99,102,241,0.25)]">
-        <div class="text-slate-400 shrink-0 mr-2.5">
+      <div class="relative flex items-center bg-[#090b10] border-2 border-white/18 rounded-lg px-3.5 py-2.5 transition-all focus-within:border-[#d4ff00]">
+        <div class="text-[#9ba3b8] shrink-0 mr-2.5">
           <UiIcon name="search" :size="17" />
         </div>
         <input
           ref="searchInputRef"
           v-model="query"
           type="text"
-          placeholder="Cari lagu, musisi, atau paste link YouTube/SoundCloud..."
-          aria-label="Cari lagu, musisi, atau tautan audio"
-          class="w-full bg-transparent border-none outline-none text-sm text-white placeholder-slate-400 font-medium search-input"
+          placeholder="Search songs, artists, or paste a YouTube/SoundCloud link..."
+          aria-label="Search songs, artists, or audio links"
+          class="w-full bg-transparent border-none outline-none text-sm text-white placeholder-[#6c748a] font-medium search-input"
           @keydown="onSearchInputKeydown"
         />
-        <span v-if="!query" class="kbd-badge ml-2 shrink-0 hidden sm:inline-flex" title="Tekan '/' untuk fokus pencarian">/</span>
+        <span v-if="!query" class="kbd-badge ml-2 shrink-0 hidden sm:inline-flex" title="Press '/' to focus search">/</span>
         <button
           v-if="query"
-          class="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center shrink-0 ml-1 active:scale-90 transition-transform cursor-pointer"
+          class="w-6 h-6 rounded-md bg-white/10 hover:bg-[#ff3366] text-[#9ba3b8] hover:text-white flex items-center justify-center shrink-0 ml-1 active:scale-90 transition-all cursor-pointer"
           title="Clear search (Esc)"
-          aria-label="Hapus pencarian"
+          aria-label="Clear search"
           @click="clearSearch"
         >
           <UiIcon name="x" :size="12" />
@@ -268,34 +250,34 @@ function handleImageError(e: Event, track: SearchResult) {
       </div>
 
       <!-- Provider Filter Chips -->
-      <div class="flex items-center justify-between gap-2 pt-0.5">
+      <div class="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
         <div class="flex items-center gap-1.5">
           <button
-            class="glass-pill px-3 py-1 text-xs font-semibold transition-all active:scale-95"
-            :class="activeProvider === 'yt_music' ? 'bg-red-500/25 border-red-400/50 text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.3)]' : 'text-slate-400 hover:text-white'"
+            class="px-3 py-1 rounded-md border font-display text-xs font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
+            :class="activeProvider === 'yt_music' ? 'bg-[#d4ff00] text-[#090b10] border-white' : 'bg-[#161a25] text-[#9ba3b8] border-white/15 hover:text-white'"
             @click="activeProvider = 'yt_music'"
           >
             YT Music
           </button>
           <button
-            class="glass-pill px-3 py-1 text-xs font-semibold transition-all active:scale-95"
-            :class="activeProvider === 'yt_normal' ? 'bg-rose-500/20 border-rose-400/50 text-rose-200 shadow-[0_0_12px_rgba(244,63,94,0.25)]' : 'text-slate-400 hover:text-white'"
+            class="px-3 py-1 rounded-md border font-display text-xs font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
+            :class="activeProvider === 'yt_normal' ? 'bg-[#00f0ff] text-[#090b10] border-white' : 'bg-[#161a25] text-[#9ba3b8] border-white/15 hover:text-white'"
             @click="activeProvider = 'yt_normal'"
           >
-            YT Normal
+            YT Video
           </button>
           <button
-            class="glass-pill px-3 py-1 text-xs font-semibold transition-all active:scale-95"
-            :class="activeProvider === 'sc' ? 'bg-orange-500/20 border-orange-400/50 text-orange-200 shadow-[0_0_12px_rgba(249,115,22,0.25)]' : 'text-slate-400 hover:text-white'"
+            class="px-3 py-1 rounded-md border font-display text-xs font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
+            :class="activeProvider === 'sc' ? 'bg-[#ffb800] text-[#090b10] border-white' : 'bg-[#161a25] text-[#9ba3b8] border-white/15 hover:text-white'"
             @click="activeProvider = 'sc'"
           >
-            Soundcloud
+            SoundCloud
           </button>
         </div>
 
-        <div v-if="isSearching" class="flex items-center gap-1.5 text-xs text-indigo-300 animate-pulse font-medium">
+        <div v-if="isSearching" class="flex items-center gap-1.5 text-xs text-[#00f0ff] animate-pulse font-mono font-bold">
           <UiIcon name="radio" :size="12" />
-          <span>Searching...</span>
+          <span>SEARCHING...</span>
         </div>
       </div>
     </div>
@@ -303,41 +285,41 @@ function handleImageError(e: Event, track: SearchResult) {
     <!-- VIEW STATE A: Active Search Results -->
     <div v-if="query.trim().length > 0" class="search-results-section flex flex-col gap-3">
       <div class="flex items-center justify-between px-1">
-        <div class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-          <UiIcon name="search" :size="13" />
+        <div class="font-display text-xs font-bold uppercase tracking-wider text-[#9ba3b8] flex items-center gap-1.5">
+          <UiIcon name="search" :size="13" class="text-[#d4ff00]" />
           <span>Search Results ({{ searchResults.length }})</span>
         </div>
-        <button class="text-xs text-indigo-300 hover:text-indigo-200 font-semibold" @click="clearSearch">
+        <button class="text-xs font-display font-bold uppercase text-[#00f0ff] hover:underline cursor-pointer" @click="clearSearch">
           Back to Library
         </button>
       </div>
 
       <!-- Loading State -->
-      <div v-if="isSearching && searchResults.length === 0" class="glass-panel p-8 rounded-3xl flex flex-col items-center justify-center gap-3 text-center">
-        <div class="w-10 h-10 rounded-full bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 animate-spin">
+      <div v-if="isSearching && searchResults.length === 0" class="bg-[#11141d] border border-white/15 p-8 rounded-xl flex flex-col items-center justify-center gap-3 text-center">
+        <div class="w-10 h-10 rounded-full bg-[#d4ff00]/15 border border-[#d4ff00]/40 flex items-center justify-center text-[#d4ff00] animate-spin">
           <UiIcon name="disc" :size="22" />
         </div>
-        <p class="text-xs font-medium text-slate-400">Tuning antenna and streaming results...</p>
+        <p class="text-xs font-mono text-[#9ba3b8]">TUNING ANTENNA & FETCHING TRACKS...</p>
       </div>
 
       <!-- No Results State -->
-      <div v-else-if="!isSearching && searchResults.length === 0" class="glass-panel p-8 rounded-3xl flex flex-col items-center justify-center text-center gap-2 border-dashed border-white/10">
-        <UiIcon name="search" :size="28" class="text-slate-500 mb-1" />
-        <h4 class="text-sm font-bold text-white">No tracks found</h4>
-        <p class="text-xs text-slate-400 max-w-xs">
-          Couldn't find anything matching "<span class="text-slate-200 font-semibold">{{ query }}</span>". Try searching for artist name or track title.
+      <div v-else-if="!isSearching && searchResults.length === 0" class="bg-[#11141d] border-2 border-dashed border-white/15 p-8 rounded-xl flex flex-col items-center justify-center text-center gap-2">
+        <UiIcon name="search" :size="28" class="text-[#6c748a] mb-1" />
+        <h4 class="font-display text-sm font-bold uppercase text-white">No Tracks Found</h4>
+        <p class="text-xs text-[#9ba3b8] max-w-xs">
+          Couldn't find anything matching "<span class="text-white font-semibold">{{ query }}</span>". Try searching for artist name or track title.
         </p>
       </div>
 
       <!-- Populated Results List -->
-      <transition-group v-else name="list" tag="div" class="flex flex-col gap-2.5">
+      <transition-group v-else name="list" tag="div" class="flex flex-col gap-2">
         <div
           v-for="track in searchResults"
           :key="track.id"
-          class="glass-panel p-2.5 sm:p-3 rounded-2xl flex items-center gap-3 hover:bg-white/[0.04] transition-all"
+          class="bg-[#11141d] border border-white/15 hover:border-[#d4ff00]/60 p-2.5 sm:p-3 rounded-xl flex items-center gap-3 transition-all shadow-[3px_3px_0px_#000]"
         >
           <!-- Thumbnail with Provider Badge -->
-          <div class="relative w-12 h-12 rounded-xl overflow-hidden bg-black/50 shrink-0 border border-white/10">
+          <div class="relative w-12 h-12 rounded-lg overflow-hidden bg-[#090b10] shrink-0 border border-white/15">
             <img
               v-if="track.thumbnail"
               :src="track.thumbnail"
@@ -346,12 +328,12 @@ function handleImageError(e: Event, track: SearchResult) {
               loading="lazy"
               @error="(e) => handleImageError(e, track)"
             />
-            <div v-else class="w-full h-full flex items-center justify-center text-slate-500">
+            <div v-else class="w-full h-full flex items-center justify-center text-[#6c748a]">
               <UiIcon name="disc" :size="18" />
             </div>
             <span
-              class="absolute bottom-0.5 right-0.5 px-1 py-0.2 rounded text-[8px] font-black uppercase text-white tracking-wider"
-              :class="track.provider === 'yt' ? 'bg-red-600/90' : 'bg-orange-600/90'"
+              class="absolute bottom-0.5 right-0.5 px-1 py-0.2 rounded text-[8px] font-mono font-bold uppercase text-white tracking-wider"
+              :class="track.provider === 'yt' ? 'bg-[#ff3366]' : 'bg-[#ff7a00]'"
             >
               {{ track.provider }}
             </span>
@@ -362,9 +344,9 @@ function handleImageError(e: Event, track: SearchResult) {
             <div class="text-xs sm:text-sm font-bold text-white truncate leading-snug" :title="track.title">
               {{ track.title }}
             </div>
-            <div class="flex items-center gap-2 text-[11px] text-slate-400 truncate">
+            <div class="flex items-center gap-2 text-[11px] text-[#9ba3b8] truncate">
               <span class="truncate">{{ track.artist }}</span>
-              <span v-if="track.duration" class="tabular-nums text-slate-500 shrink-0 font-mono">
+              <span v-if="track.duration" class="tabular-nums text-[#6c748a] shrink-0 font-mono">
                 • {{ formatDuration(track.duration) }}
               </span>
             </div>
@@ -373,8 +355,8 @@ function handleImageError(e: Event, track: SearchResult) {
           <!-- Action Buttons -->
           <div class="flex items-center gap-1.5 shrink-0">
             <button
-              class="glass-pill w-8 h-8 flex items-center justify-center active:scale-90 transition-all"
-              :class="isFavorite(track.id) ? 'text-amber-400 bg-amber-400/15 border-amber-400/40' : 'text-slate-400 hover:text-amber-300'"
+              class="w-8 h-8 rounded-lg border flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+              :class="isFavorite(track.id) ? 'text-[#090b10] bg-[#ffb800] border-white' : 'bg-[#161a25] border-white/15 text-[#9ba3b8] hover:text-[#ffb800]'"
               :title="isFavorite(track.id) ? 'Remove Favorite' : 'Save to Favorites'"
               :aria-label="isFavorite(track.id) ? 'Remove from favorites' : 'Save to favorites'"
               @click="handleToggleFavorite(track)"
@@ -384,48 +366,45 @@ function handleImageError(e: Event, track: SearchResult) {
             </button>
 
             <button
-              class="btn-primary text-xs px-3 py-1.5 flex items-center gap-1 active:scale-95 transition-all"
-              :class="requestedIds.has(track.id) ? 'bg-emerald-600/80 border-emerald-400/50 text-white shadow-[0_0_12px_rgba(16,185,129,0.4)]' : ''"
+              class="text-xs px-3 py-1.5 rounded-lg border font-display font-bold uppercase tracking-wider flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+              :class="requestedIds.has(track.id) ? 'bg-[#10b981] border-white text-[#090b10]' : 'bg-[#d4ff00] hover:bg-[#e2ff4d] border-white text-[#090b10]'"
               :aria-label="requestedIds.has(track.id) ? 'Track already queued' : 'Request track ' + track.title"
               @click="handleRequest(track)"
             >
               <UiIcon v-if="requestedIds.has(track.id)" name="check" :size="12" :strokeWidth="2.5" />
               <UiIcon v-else name="plus" :size="12" :strokeWidth="2.5" />
-              <span>{{ requestedIds.has(track.id) ? 'Queued' : 'Request' }}</span>
+              <span>{{ requestedIds.has(track.id) ? 'Queued' : 'Queue' }}</span>
             </button>
           </div>
         </div>
       </transition-group>
     </div>
 
-    <!-- VIEW STATE B: Multi-Shelf Music Library & Discovery (Query is Empty) -->
+    <!-- VIEW STATE B: Multi-Shelf Music Library & Discovery -->
     <div v-else class="discovery-hub flex flex-col gap-6">
-      <!-- Shelf 1: Up Next & Related to Current Song -->
+      <!-- Shelf 1: Related to Current Song -->
       <section v-if="nowPlaying || relatedTracks.length > 0" class="flex flex-col gap-2.5">
         <div class="flex items-center justify-between px-1">
           <div class="flex items-center gap-2">
-            <div class="w-6 h-6 rounded-lg bg-pink-500/15 border border-pink-500/30 flex items-center justify-center text-pink-400">
+            <div class="w-6 h-6 rounded-md bg-[#00f0ff]/15 border border-[#00f0ff]/40 flex items-center justify-center text-[#00f0ff]">
               <UiIcon name="sparkles" :size="13" />
             </div>
-            <div>
-              <h3 class="text-xs sm:text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
-                <span>Related to Now Playing</span>
-                <span v-if="nowPlaying" class="text-[11px] font-normal text-slate-400 truncate max-w-[150px] sm:max-w-[220px]">
-                  ({{ nowPlaying.title }})
-                </span>
-              </h3>
-            </div>
+            <h3 class="font-display text-xs sm:text-sm font-bold uppercase tracking-wide text-white flex items-center gap-1.5">
+              <span>Related to Now Playing</span>
+              <span v-if="nowPlaying" class="font-sans text-[11px] font-normal normal-case text-[#9ba3b8] truncate max-w-[150px] sm:max-w-[220px]">
+                ({{ nowPlaying.title }})
+              </span>
+            </h3>
           </div>
         </div>
 
-        <!-- Horizontal Shelf Scroll -->
         <div class="shelf-scroll">
           <div
             v-for="track in relatedTracks"
             :key="track.id"
-            class="shelf-card glass-panel w-40 sm:w-44 p-3 rounded-2xl flex flex-col gap-2 bg-gradient-to-b from-white/[0.04] to-transparent shrink-0"
+            class="shelf-card bg-[#11141d] border border-white/15 w-40 sm:w-44 p-2.5 rounded-xl flex flex-col gap-2 shrink-0 shadow-[3px_3px_0px_#000]"
           >
-            <div class="relative w-full aspect-square rounded-xl overflow-hidden bg-black/60 border border-white/10 group">
+            <div class="relative w-full aspect-square rounded-lg overflow-hidden bg-[#090b10] border border-white/10 group">
               <img
                 v-if="track.thumbnail"
                 :src="track.thumbnail"
@@ -434,16 +413,17 @@ function handleImageError(e: Event, track: SearchResult) {
                 loading="lazy"
                 @error="(e) => handleImageError(e, track)"
               />
-              <div v-else class="w-full h-full flex items-center justify-center text-slate-500">
+              <div v-else class="w-full h-full flex items-center justify-center text-[#6c748a]">
                 <UiIcon name="disc" :size="28" />
               </div>
               <button
-                class="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-indigo-600/90 hover:bg-indigo-500 text-white flex items-center justify-center shadow-lg active:scale-90 transition-all border border-indigo-400/40"
+                class="absolute bottom-2 right-2 w-8 h-8 rounded-lg flex items-center justify-center shadow-[2px_2px_0px_#000] active:scale-90 transition-all border border-white cursor-pointer"
+                :class="requestedIds.has(track.id) ? 'bg-[#10b981] text-[#090b10]' : 'bg-[#d4ff00] hover:bg-white text-[#090b10]'"
                 :title="`Request ${track.title}`"
                 @click="handleRequest(track)"
               >
-                <UiIcon v-if="requestedIds.has(track.id)" name="check" :size="13" :strokeWidth="2.5" />
-                <UiIcon v-else name="plus" :size="13" :strokeWidth="2.5" />
+                <UiIcon v-if="requestedIds.has(track.id)" name="check" :size="14" :strokeWidth="2.5" />
+                <UiIcon v-else name="plus" :size="14" :strokeWidth="2.5" />
               </button>
             </div>
 
@@ -451,18 +431,18 @@ function handleImageError(e: Event, track: SearchResult) {
               <h4 class="text-xs font-bold text-white truncate leading-tight" :title="track.title">
                 {{ track.title }}
               </h4>
-              <p class="text-[11px] text-slate-400 truncate mt-0.5">
+              <p class="text-[11px] text-[#9ba3b8] truncate mt-0.5">
                 {{ track.artist }}
               </p>
-              <div class="flex items-center justify-between text-[10px] text-slate-500 mt-1">
+              <div class="flex items-center justify-between text-[10px] text-[#6c748a] mt-1">
                 <span class="font-mono tabular-nums">{{ formatDuration(track.duration) }}</span>
                 <button
-                  class="hover:text-amber-400 transition-colors"
-                  :class="isFavorite(track.id) ? 'text-amber-400' : 'text-slate-500'"
+                  class="hover:text-[#ffb800] transition-colors cursor-pointer"
+                  :class="isFavorite(track.id) ? 'text-[#ffb800]' : 'text-[#6c748a]'"
                   @click.stop="handleToggleFavorite(track)"
                 >
-                  <UiIcon v-if="isFavorite(track.id)" name="star-filled" :size="11" />
-                  <UiIcon v-else name="star" :size="11" />
+                  <UiIcon v-if="isFavorite(track.id)" name="star-filled" :size="12" />
+                  <UiIcon v-else name="star" :size="12" />
                 </button>
               </div>
             </div>
@@ -470,25 +450,25 @@ function handleImageError(e: Event, track: SearchResult) {
         </div>
       </section>
 
-      <!-- Shelf 2: Office Top Hits (Ranked Charts) -->
+      <!-- Shelf 2: Office Top Hits -->
       <section v-if="topTracks.length > 0" class="flex flex-col gap-2.5">
         <div class="flex items-center justify-between px-1">
           <div class="flex items-center gap-2">
-            <div class="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <div class="w-6 h-6 rounded-md bg-[#ffb800]/15 border border-[#ffb800]/40 flex items-center justify-center text-[#ffb800]">
               <UiIcon name="crown" :size="13" />
             </div>
-            <h3 class="text-xs sm:text-sm font-extrabold tracking-tight text-white">Office Charts & Top Hits</h3>
+            <h3 class="font-display text-xs sm:text-sm font-bold uppercase tracking-wide text-white">Office Charts & Top Hits</h3>
           </div>
-          <span class="text-[11px] text-slate-400 font-mono tabular-nums">{{ topTracks.length }} hits</span>
+          <span class="text-[11px] text-[#d4ff00] font-mono font-bold tabular-nums">{{ topTracks.length }} HITS</span>
         </div>
 
         <div class="shelf-scroll">
           <div
             v-for="(track, index) in topTracks"
             :key="track.id"
-            class="shelf-card glass-panel w-40 sm:w-44 p-3 rounded-2xl flex flex-col gap-2 shrink-0 bg-gradient-to-b from-amber-500/[0.04] to-transparent border-amber-500/15"
+            class="shelf-card bg-[#11141d] border border-white/15 w-40 sm:w-44 p-2.5 rounded-xl flex flex-col gap-2 shrink-0 shadow-[3px_3px_0px_#000]"
           >
-            <div class="relative w-full aspect-square rounded-xl overflow-hidden bg-black/60 border border-white/10">
+            <div class="relative w-full aspect-square rounded-lg overflow-hidden bg-[#090b10] border border-white/10">
               <img
                 v-if="track.thumbnail"
                 :src="track.thumbnail"
@@ -497,25 +477,26 @@ function handleImageError(e: Event, track: SearchResult) {
                 loading="lazy"
                 @error="(e) => handleImageError(e, track)"
               />
-              <div v-else class="w-full h-full flex items-center justify-center text-slate-500">
+              <div v-else class="w-full h-full flex items-center justify-center text-[#6c748a]">
                 <UiIcon name="disc" :size="28" />
               </div>
 
               <!-- Rank Badge -->
               <span
-                class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full text-[9px] font-black tracking-wider uppercase flex items-center gap-1 shadow-md"
-                :class="index === 0 ? 'bg-amber-400 text-black shadow-amber-400/40' : index === 1 ? 'bg-slate-300 text-black' : index === 2 ? 'bg-amber-700 text-white' : 'bg-black/70 text-slate-200 border border-white/10'"
+                class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded font-display text-[10px] font-bold tracking-wider uppercase shadow-[2px_2px_0px_#000]"
+                :class="index === 0 ? 'bg-[#ffb800] text-[#090b10]' : index === 1 ? 'bg-[#f4f6fb] text-[#090b10]' : index === 2 ? 'bg-[#00f0ff] text-[#090b10]' : 'bg-[#090b10]/90 text-white border border-white/20'"
               >
                 #{{ index + 1 }}
               </span>
 
               <button
-                class="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-amber-500 hover:bg-amber-400 text-black flex items-center justify-center shadow-lg active:scale-90 transition-all font-bold"
+                class="absolute bottom-2 right-2 w-8 h-8 rounded-lg flex items-center justify-center shadow-[2px_2px_0px_#000] active:scale-90 transition-all border border-white cursor-pointer"
+                :class="requestedIds.has(track.id) ? 'bg-[#10b981] text-[#090b10]' : 'bg-[#d4ff00] hover:bg-white text-[#090b10]'"
                 :title="`Request ${track.title}`"
                 @click="handleRequest(track)"
               >
-                <UiIcon v-if="requestedIds.has(track.id)" name="check" :size="13" :strokeWidth="2.8" />
-                <UiIcon v-else name="plus" :size="13" :strokeWidth="2.8" />
+                <UiIcon v-if="requestedIds.has(track.id)" name="check" :size="14" :strokeWidth="2.8" />
+                <UiIcon v-else name="plus" :size="14" :strokeWidth="2.8" />
               </button>
             </div>
 
@@ -523,54 +504,32 @@ function handleImageError(e: Event, track: SearchResult) {
               <h4 class="text-xs font-bold text-white truncate leading-tight" :title="track.title">
                 {{ track.title }}
               </h4>
-              <p class="text-[11px] text-slate-400 truncate mt-0.5">
+              <p class="text-[11px] text-[#9ba3b8] truncate mt-0.5">
                 {{ track.artist }}
               </p>
-              <div class="flex items-center justify-between text-[10px] text-amber-300/80 mt-1 font-medium">
+              <div class="flex items-center justify-between text-[10px] text-[#ffb800] mt-1 font-mono font-semibold">
                 <span class="tabular-nums">{{ track.playCount }} plays</span>
-                <span class="font-mono text-slate-500">{{ formatDuration(track.duration) }}</span>
+                <span class="text-[#6c748a]">{{ formatDuration(track.duration) }}</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Shelf 3: Quick Mood & Vibe Chips -->
-      <section class="flex flex-col gap-2.5">
-        <div class="flex items-center gap-2 px-1">
-          <div class="w-6 h-6 rounded-lg bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-            <UiIcon name="music" :size="13" />
-          </div>
-          <h3 class="text-xs sm:text-sm font-extrabold tracking-tight text-white">Quick Mood Vibes</h3>
-        </div>
-
-        <div class="flex flex-wrap gap-2">
-          <button
-            v-for="vibe in quickVibes"
-            :key="vibe.label"
-            class="glass-pill px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-indigo-500/20 hover:border-indigo-400/40 active:scale-95 transition-all flex items-center gap-1.5"
-            @click="handleVibeClick(vibe.query)"
-          >
-            <UiIcon name="sparkles" :size="11" class="text-indigo-400" />
-            <span>{{ vibe.label }}</span>
-          </button>
-        </div>
-      </section>
-
-      <!-- Shelf 4: History & Saved Bookmarks -->
-      <section class="flex flex-col gap-3 pt-2">
+      <!-- Shelf 3: History & Saved Bookmarks -->
+      <section class="flex flex-col gap-3 pt-1">
         <div class="flex items-center justify-between px-1">
-          <div class="glass-pill p-0.5 flex items-center gap-1 bg-white/5 border-white/10">
+          <div class="p-1 rounded-lg bg-[#090b10] border border-white/15 flex items-center gap-1">
             <button
-              class="px-3 py-1 rounded-full text-xs font-bold transition-all"
-              :class="historyTab === 'recents' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'"
+              class="px-3 py-1 rounded-md font-display text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+              :class="historyTab === 'recents' ? 'bg-[#d4ff00] text-[#090b10]' : 'text-[#9ba3b8] hover:text-white'"
               @click="historyTab = 'recents'"
             >
               Office Recents ({{ officeRecents.length }})
             </button>
             <button
-              class="px-3 py-1 rounded-full text-xs font-bold transition-all"
-              :class="historyTab === 'favorites' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'"
+              class="px-3 py-1 rounded-md font-display text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+              :class="historyTab === 'favorites' ? 'bg-[#ffb800] text-[#090b10]' : 'text-[#9ba3b8] hover:text-white'"
               @click="historyTab = 'favorites'"
             >
               Saved Favorites ({{ favorites.length }})
@@ -579,16 +538,16 @@ function handleImageError(e: Event, track: SearchResult) {
         </div>
 
         <!-- Recents List -->
-        <div v-if="historyTab === 'recents'" class="flex flex-col gap-2.5">
-          <div v-if="officeRecents.length === 0" class="col-span-full glass-panel p-6 rounded-2xl text-center text-xs text-slate-400">
+        <div v-if="historyTab === 'recents'" class="flex flex-col gap-2">
+          <div v-if="officeRecents.length === 0" class="bg-[#11141d] border border-white/15 p-6 rounded-xl text-center text-xs text-[#9ba3b8]">
             No recently played tracks yet. Add some to get the session started!
           </div>
           <div
             v-for="track in officeRecents"
             :key="track.id"
-            class="glass-panel p-2.5 rounded-2xl flex items-center gap-3 hover:bg-white/[0.03] transition-all"
+            class="bg-[#11141d] border border-white/15 hover:border-[#00f0ff]/50 p-2.5 rounded-xl flex items-center gap-3 transition-all"
           >
-            <div class="w-10 h-10 rounded-xl overflow-hidden bg-black/50 shrink-0 border border-white/10">
+            <div class="w-10 h-10 rounded-lg overflow-hidden bg-[#090b10] shrink-0 border border-white/10">
               <img
                 v-if="track.thumbnail"
                 :src="track.thumbnail"
@@ -597,18 +556,18 @@ function handleImageError(e: Event, track: SearchResult) {
                 loading="lazy"
                 @error="(e) => handleImageError(e, track)"
               />
-              <div v-else class="w-full h-full flex items-center justify-center text-slate-500">
+              <div v-else class="w-full h-full flex items-center justify-center text-[#6c748a]">
                 <UiIcon name="disc" :size="16" />
               </div>
             </div>
 
             <div class="flex-1 min-w-0 flex flex-col gap-0.5">
               <div class="text-xs font-bold text-white truncate" :title="track.title">{{ track.title }}</div>
-              <div class="text-[11px] text-slate-400 truncate">{{ track.artist }}</div>
+              <div class="text-[11px] text-[#9ba3b8] truncate">{{ track.artist }}</div>
             </div>
 
             <button
-              class="btn-secondary text-xs px-2.5 py-1.5 flex items-center gap-1 active:scale-95"
+              class="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1"
               @click="handleRequest(track)"
             >
               <UiIcon v-if="requestedIds.has(track.id)" name="check" :size="11" />
@@ -619,16 +578,16 @@ function handleImageError(e: Event, track: SearchResult) {
         </div>
 
         <!-- Favorites List -->
-        <div v-else class="flex flex-col gap-2.5">
-          <div v-if="favorites.length === 0" class="col-span-full glass-panel p-6 rounded-2xl text-center text-xs text-slate-400">
+        <div v-else class="flex flex-col gap-2">
+          <div v-if="favorites.length === 0" class="bg-[#11141d] border border-white/15 p-6 rounded-xl text-center text-xs text-[#9ba3b8]">
             You haven't favorited any tracks yet. Tap the star icon on any song to save it!
           </div>
           <div
             v-for="track in favorites"
             :key="track.id"
-            class="glass-panel p-2.5 rounded-2xl flex items-center gap-3 hover:bg-white/[0.03] transition-all"
+            class="bg-[#11141d] border border-white/15 hover:border-[#ffb800]/50 p-2.5 rounded-xl flex items-center gap-3 transition-all"
           >
-            <div class="w-10 h-10 rounded-xl overflow-hidden bg-black/50 shrink-0 border border-white/10">
+            <div class="w-10 h-10 rounded-lg overflow-hidden bg-[#090b10] shrink-0 border border-white/10">
               <img
                 v-if="track.thumbnail"
                 :src="track.thumbnail"
@@ -637,26 +596,26 @@ function handleImageError(e: Event, track: SearchResult) {
                 loading="lazy"
                 @error="(e) => handleImageError(e, track)"
               />
-              <div v-else class="w-full h-full flex items-center justify-center text-slate-500">
+              <div v-else class="w-full h-full flex items-center justify-center text-[#6c748a]">
                 <UiIcon name="disc" :size="16" />
               </div>
             </div>
 
             <div class="flex-1 min-w-0 flex flex-col gap-0.5">
               <div class="text-xs font-bold text-white truncate" :title="track.title">{{ track.title }}</div>
-              <div class="text-[11px] text-slate-400 truncate">{{ track.artist }}</div>
+              <div class="text-[11px] text-[#9ba3b8] truncate">{{ track.artist }}</div>
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
               <button
-                class="glass-pill w-7 h-7 flex items-center justify-center text-amber-400 active:scale-90"
+                class="w-7 h-7 rounded-lg bg-[#161a25] border border-white/15 flex items-center justify-center text-[#ff3366] hover:bg-[#ff3366] hover:text-white active:scale-90 transition-colors cursor-pointer"
                 title="Remove from favorites"
                 @click="handleToggleFavorite(track)"
               >
                 <UiIcon name="trash-2" :size="12" />
               </button>
               <button
-                class="btn-primary text-xs px-2.5 py-1.5 flex items-center gap-1 active:scale-95"
+                class="btn-primary text-xs px-3 py-1.5 flex items-center gap-1"
                 @click="handleRequest(track)"
               >
                 <UiIcon v-if="requestedIds.has(track.id)" name="check" :size="11" />

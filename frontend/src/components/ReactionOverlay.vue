@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { jukeboxClient } from "../shared/ws.ts";
 import { reactionSoundEngine } from "../shared/useReactionSound.ts";
 import { useJukeChanMood } from "../shared/useJukeChanMood.ts";
-import type { MemberRole, ReactionBroadcastItem, ShoutoutBroadcastItem } from "../shared/types.ts";
+import type { MemberRole, ReactionBroadcastItem, ShoutoutBroadcastItem, ChatMessage } from "../shared/types.ts";
 import UiIcon from "./UiIcon.vue";
 
 const { onComboSurge: triggerMascotReaction } = useJukeChanMood();
@@ -13,17 +13,32 @@ const props = withDefaults(
     positionClass?: string;
     allowSound?: boolean;
     compact?: boolean;
+    currentClientId?: string;
   }>(),
   {
     positionClass: "bottom-24 sm:bottom-28 right-4 sm:right-6",
     allowSound: true,
     compact: false,
+    currentClientId: "",
   }
 );
 
 const emit = defineEmits<{
   (e: "milestone", payload: { combo: number; emoji: string }): void;
+  (e: "openChat"): void;
 }>();
+
+export interface ChatToast {
+  id: string;
+  clientId?: string;
+  nickname: string;
+  role: MemberRole;
+  text: string;
+  category: "chat" | "song" | "game" | "system";
+  type?: string;
+}
+
+const chatToasts = ref<ChatToast[]>([]);
 
 interface MainParticle {
   id: string;
@@ -148,6 +163,7 @@ const isSupernovaClimaxing = ref(false);
 
 let unsubscribeReaction: (() => void) | null = null;
 let unsubscribeShoutout: (() => void) | null = null;
+let unsubscribeChat: (() => void) | null = null;
 let unsubscribeComboReset: (() => void) | null = null;
 let milestoneTimer: ReturnType<typeof setTimeout> | null = null;
 let edgeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -199,9 +215,9 @@ function getEmojiTheme(emoji: string) {
     case "💀":
       return {
         name: "Mood Dead",
-        aura: "rgba(168, 85, 247, 0.45)",
-        bloom: "rgba(168, 85, 247, 0.7)",
-        badge: "from-purple-500 to-violet-800",
+        aura: "rgba(255, 51, 102, 0.4)",
+        bloom: "rgba(255, 51, 102, 0.65)",
+        badge: "from-rose-600 to-slate-800",
         secondary: ["☠️", "👻", "💨", "✨", "💀"],
       };
     case "🎉":
@@ -215,9 +231,9 @@ function getEmojiTheme(emoji: string) {
     default:
       return {
         name: "Office Vibe",
-        aura: "rgba(99, 102, 241, 0.45)",
-        bloom: "rgba(99, 102, 241, 0.7)",
-        badge: "from-indigo-500 to-purple-600",
+        aura: "rgba(212, 255, 0, 0.45)",
+        bloom: "rgba(212, 255, 0, 0.7)",
+        badge: "from-[#d4ff00] to-[#ffb800]",
         secondary: ["✨", "🌟", "💫"],
       };
   }
@@ -248,9 +264,9 @@ const ambientBloomStyle = computed(() => {
 
 const currentTier = computed(() => {
   const c = roomCombo.value;
-  if (c >= 100) return { label: "SUPERNOVA DUAR! 💥👑", color: "text-amber-200", glow: "shadow-[0_0_40px_rgba(255,255,255,0.95)]" };
+  if (c >= 100) return { label: "SUPERNOVA BOOM! 💥👑", color: "text-amber-200", glow: "shadow-[0_0_40px_rgba(255,255,255,0.95)]" };
   if (c >= 75) return { label: "GODLIKE HYPERDRIVE! ⚡⚡", color: "text-rose-300", glow: "shadow-[0_0_32px_rgba(244,63,94,0.85)]" };
-  if (c >= 50) return { label: "OFFICE OVERDRIVE! 👑🎉", color: "text-amber-300", glow: "shadow-[0_0_28px_rgba(245,158,11,0.75)]" };
+  if (c >= 50) return { label: "STAGE OVERDRIVE! 👑🎉", color: "text-amber-300", glow: "shadow-[0_0_28px_rgba(245,158,11,0.75)]" };
   if (c >= 25) return { label: "MAXIMUM HYPE! 🚀", color: "text-fuchsia-300", glow: "shadow-[0_0_22px_rgba(217,70,239,0.6)]" };
   if (c >= 10) return { label: "ON FIRE! ⚡", color: "text-amber-400", glow: "shadow-[0_0_16px_rgba(245,158,11,0.4)]" };
   if (c >= 5) return { label: "HEATING UP 🔥", color: "text-orange-400", glow: "shadow-[0_0_12px_rgba(249,115,22,0.3)]" };
@@ -258,9 +274,9 @@ const currentTier = computed(() => {
 });
 
 function getMilestoneText(emoji: string, combo: number): string {
-  if (combo >= 100) return `💥 SUPERNOVA COMBO x100! DUAR! 💥`;
+  if (combo >= 100) return `💥 SUPERNOVA COMBO x100! BOOM! 💥`;
   if (combo >= 75) return `INSANE GODLIKE x${combo}! ⚡⚡`;
-  if (combo >= 50) return `OFFICE OVERDRIVE x${combo}! 👑`;
+  if (combo >= 50) return `STAGE OVERDRIVE x${combo}! 👑`;
   if (combo >= 25) return `MAXIMUM HYPE x${combo}! 🚀`;
   if (combo >= 15) return `SUPER GROOVE x${combo}! ✨`;
   if (combo >= 10) return `ON FIRE x${combo}! 🔥`;
@@ -394,7 +410,7 @@ function spawnReaction(item: ReactionBroadcastItem) {
     if (supernovaBannerTimer) clearTimeout(supernovaBannerTimer);
     supernovaBanner.value = {
       emoji: item.emoji,
-      text: `SUPERNOVA COMBO 100! 💥 DUAR!`,
+      text: `SUPERNOVA COMBO 100! 💥 BOOM!`,
     };
     supernovaBannerTimer = setTimeout(() => {
       supernovaBanner.value = null;
@@ -458,6 +474,42 @@ function spawnShoutout(item: ShoutoutBroadcastItem) {
   }, 5200);
 }
 
+function spawnChatToast(msg: ChatMessage) {
+  if (isCleanMode.value) return;
+  // Only real user chat messages trigger floating notifications, not activity logs
+  if (msg.category !== "chat") return;
+
+  const myId = props.currentClientId || (typeof localStorage !== "undefined" ? localStorage.getItem("jukebox_client_id") : "") || "";
+  if (myId && msg.clientId === myId) return;
+
+  const toast: ChatToast = {
+    id: String(msg.id || Math.random().toString(36).slice(2, 9)),
+    clientId: msg.clientId,
+    nickname: msg.nickname || "Anonymous",
+    role: msg.role || "member",
+    text: msg.text,
+    category: "chat",
+    type: msg.type,
+  };
+
+  chatToasts.value.push(toast);
+  if (chatToasts.value.length > 3) {
+    chatToasts.value.shift();
+  }
+
+  setTimeout(() => {
+    chatToasts.value = chatToasts.value.filter((t) => t.id !== toast.id);
+  }, 4500);
+}
+
+function handleToastClick(toast: ChatToast) {
+  chatToasts.value = chatToasts.value.filter((t) => t.id !== toast.id);
+  emit("openChat");
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("open-jukebox-chat"));
+  }
+}
+
 onMounted(() => {
   // Decay progress timer loop per active emoji combo
   decayInterval = setInterval(() => {
@@ -481,6 +533,10 @@ onMounted(() => {
     spawnShoutout(item);
   });
 
+  unsubscribeChat = jukeboxClient.onChat((msg) => {
+    spawnChatToast(msg);
+  });
+
   unsubscribeComboReset = jukeboxClient.onComboReset((_lastCombo, emoji) => {
     if (emoji) {
       activeCombos.value.delete(emoji);
@@ -497,6 +553,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (unsubscribeReaction) unsubscribeReaction();
   if (unsubscribeShoutout) unsubscribeShoutout();
+  if (unsubscribeChat) unsubscribeChat();
   if (unsubscribeComboReset) unsubscribeComboReset();
   if (milestoneTimer) clearTimeout(milestoneTimer);
   if (edgeTimer) clearTimeout(edgeTimer);
@@ -548,20 +605,20 @@ onBeforeUnmount(() => {
         v-if="supernovaBanner && !isCleanMode"
         class="supernova-banner-container fixed inset-x-0 top-1/4 z-50 pointer-events-none flex justify-center px-4"
       >
-        <div class="supernova-banner px-6 sm:px-10 py-5 sm:py-6 rounded-3xl bg-slate-950/90 border-2 border-amber-300/80 backdrop-blur-3xl shadow-[0_0_80px_rgba(245,158,11,0.8),inset_0_1px_rgba(255,255,255,0.4)] flex flex-col items-center text-center gap-2 animate-bounce">
+        <div class="supernova-banner px-6 sm:px-10 py-5 sm:py-6 rounded-2xl bg-[#11141d]/95 border border-[#d4ff00]/80 backdrop-blur-2xl shadow-[0_0_60px_rgba(212,255,0,0.35)] flex flex-col items-center text-center gap-2 animate-bounce">
           <div class="flex items-center gap-3">
             <span class="text-5xl sm:text-7xl animate-spin-slow select-none">{{ supernovaBanner.emoji }}</span>
             <span class="text-4xl sm:text-6xl select-none">💥</span>
             <span class="text-5xl sm:text-7xl animate-spin-slow select-none">{{ supernovaBanner.emoji }}</span>
           </div>
-          <span class="text-xs sm:text-sm font-black uppercase tracking-widest text-amber-300 drop-shadow">
-            KOLABORASI KANTOR MELEDAK!
+          <span class="text-xs sm:text-sm font-mono font-black uppercase tracking-widest text-[#d4ff00]">
+            ROOM HYPE OVERLOAD!
           </span>
-          <span class="text-2xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-400 to-yellow-200 tracking-tight drop-shadow-lg">
+          <span class="text-2xl sm:text-4xl font-black text-white tracking-tight font-display">
             {{ supernovaBanner.text }}
           </span>
           <span class="text-xs font-semibold text-slate-300">
-            Cooldown aktif... bersiap untuk ronde hype berikutnya!
+            Cooldown active... get ready for the next hype wave!
           </span>
         </div>
       </div>
@@ -576,7 +633,7 @@ onBeforeUnmount(() => {
       <div class="pointer-events-auto mb-2 opacity-60 hover:opacity-100 transition-opacity">
         <button
           type="button"
-          class="w-7 h-7 rounded-full bg-slate-900/75 border border-white/10 text-slate-300 hover:text-white flex items-center justify-center backdrop-blur-md shadow-md active:scale-95 transition-all cursor-pointer"
+          class="w-7 h-7 rounded-lg bg-[#11141d]/90 border border-white/15 text-slate-300 hover:text-white flex items-center justify-center backdrop-blur-md shadow-md active:scale-95 transition-all cursor-pointer"
           :title="isCleanMode ? 'Show live floating reactions & hype' : 'Hide floating reactions (Clean Mode)'"
           @click="toggleCleanMode"
         >
@@ -590,12 +647,12 @@ onBeforeUnmount(() => {
         <transition name="surge">
           <div
             v-if="milestoneBanner"
-            class="milestone-surge pointer-events-none mb-3 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500/30 via-pink-500/35 to-purple-500/30 border-2 border-amber-400/60 backdrop-blur-xl shadow-[0_0_35px_rgba(245,158,11,0.5)] flex items-center gap-3 animate-pulse"
+            class="milestone-surge pointer-events-none mb-3 px-4 py-2.5 rounded-xl bg-[#11141d]/95 border border-[#ffb800]/70 backdrop-blur-xl shadow-[0_0_32px_rgba(255,184,0,0.3)] flex items-center gap-3 animate-pulse"
           >
             <span class="text-3xl animate-bounce">{{ milestoneBanner.emoji }}</span>
             <div class="flex flex-col">
-              <span class="text-[10px] font-black uppercase tracking-widest text-amber-300">Office Surge Active</span>
-              <span class="text-xs sm:text-sm font-black text-white tracking-tight drop-shadow-md">
+              <span class="text-[10px] font-mono font-black uppercase tracking-widest text-[#ffb800]">Office Surge Active</span>
+              <span class="text-xs sm:text-sm font-black text-white tracking-tight">
                 {{ milestoneBanner.text }}
               </span>
             </div>
@@ -606,47 +663,43 @@ onBeforeUnmount(() => {
         <transition name="hud-pop">
           <div
             v-if="roomCombo >= 2"
-            class="room-combo-hud pointer-events-none mb-3 px-3.5 py-2 rounded-2xl bg-slate-950/90 border border-white/20 backdrop-blur-xl shadow-2xl flex flex-col gap-1 w-full max-w-[260px]"
+            class="room-combo-hud pointer-events-none mb-3 px-3.5 py-2.5 rounded-xl bg-[#11141d]/95 border-2 border-[#d4ff00] shadow-[4px_4px_0px_#000] flex flex-col gap-1 w-full max-w-[260px]"
             :class="currentTier.glow"
           >
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-xl animate-spin-slow">{{ activeEmoji }}</span>
-                <span class="text-[11px] font-black uppercase tracking-wider" :class="currentTier.color">
+                <span class="font-display text-[11px] font-bold uppercase tracking-wider" :class="currentTier.color">
                   {{ currentTier.label }}
                 </span>
               </div>
-              <span class="text-lg font-black text-white tracking-tight font-mono tabular-nums">
+              <span class="font-display text-lg font-bold text-[#d4ff00] tracking-tight tabular-nums">
                 x{{ roomCombo }}
               </span>
             </div>
 
-            <!-- Contributors Pill -->
-            <div v-if="contributorsCount > 1" class="flex items-center gap-1 text-[10px] text-emerald-400 font-bold">
-              <span>👥</span>
-              <span>{{ contributorsCount }} Orang Ikut Hype!</span>
+            <div v-if="contributorsCount > 1" class="flex items-center gap-1 text-[10px] text-[#00f0ff] font-bold">
+              <span>{{ contributorsCount }} people hyping!</span>
             </div>
 
-            <!-- Rival Active Combos Pill List -->
             <div
               v-if="otherActiveCombos.length > 0"
-              class="flex flex-wrap items-center gap-1 pt-1 border-t border-white/10 text-[10px] text-slate-300"
+              class="flex flex-wrap items-center gap-1 pt-1 border-t border-white/10 text-[10px] text-[#9ba3b8]"
             >
-              <span class="text-slate-400 font-bold">Juga hype:</span>
+              <span class="font-bold">Also trending:</span>
               <span
                 v-for="c in otherActiveCombos"
                 :key="c.emoji"
-                class="px-1.5 py-0.2 rounded-md bg-white/10 font-mono font-bold text-white flex items-center gap-0.5"
+                class="px-1.5 py-0.5 rounded bg-[#161a25] font-mono font-bold text-white flex items-center gap-0.5"
               >
                 <span>{{ c.emoji }}</span>
                 <span>x{{ c.combo }}</span>
               </span>
             </div>
 
-            <!-- Decay Gauge Bar -->
-            <div class="w-full h-1 bg-white/10 rounded-full overflow-hidden mt-0.5">
+            <div class="w-full h-1.5 bg-[#090b10] rounded-full overflow-hidden mt-0.5">
               <div
-                class="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-all duration-75 ease-linear rounded-full"
+                class="h-full bg-gradient-to-r from-[#d4ff00] to-[#00f0ff] transition-all duration-75 ease-linear rounded-full"
                 :style="{ width: `${decayProgress}%` }"
               ></div>
             </div>
@@ -659,24 +712,24 @@ onBeforeUnmount(() => {
             <div
               v-for="item in shoutouts"
               :key="item.id"
-              class="shoutout-card pointer-events-auto max-w-[270px] sm:max-w-[320px] rounded-2xl p-2.5 sm:p-3 bg-slate-950/85 border border-white/15 backdrop-blur-2xl shadow-[0_12px_32px_rgba(0,0,0,0.6)] flex flex-col gap-1 transition-all"
+              class="shoutout-card pointer-events-auto max-w-[270px] sm:max-w-[320px] rounded-xl p-2.5 sm:p-3 bg-[#11141d]/95 border border-white/20 shadow-[4px_4px_0px_#000] flex flex-col gap-1 transition-all"
             >
               <div class="flex items-center gap-1.5 min-w-0">
                 <span
-                  class="px-1.5 py-0.2 rounded-md text-[9px] font-black uppercase tracking-wider border shrink-0"
+                  class="px-1.5 py-0.5 rounded text-[9px] font-display font-bold uppercase tracking-wider border shrink-0"
                   :class="{
-                    'bg-amber-500/20 text-amber-300 border-amber-500/40': item.role === 'host',
-                    'bg-indigo-500/20 text-indigo-300 border-indigo-500/40': item.role === 'dj',
-                    'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40': item.role === 'vip',
-                    'bg-slate-500/20 text-slate-300 border-slate-500/30': item.role === 'member' || item.role === 'listener',
+                    'bg-[#ffb800]/20 text-[#ffb800] border-[#ffb800]/40': item.role === 'host',
+                    'bg-[#00f0ff]/20 text-[#00f0ff] border-[#00f0ff]/40': item.role === 'dj',
+                    'bg-[#d4ff00]/20 text-[#d4ff00] border-[#d4ff00]/40': item.role === 'vip',
+                    'bg-[#161a25] text-[#9ba3b8] border-white/20': item.role === 'member' || item.role === 'listener',
                   }"
                 >
                   {{ item.role }}
                 </span>
-                <span class="text-xs font-bold text-slate-200 truncate">{{ item.nickname }}</span>
-                <span class="text-[10px] text-slate-400 ml-auto shrink-0">just now</span>
+                <span class="text-xs font-bold text-white truncate">{{ item.nickname }}</span>
+                <span class="text-[10px] text-[#6c748a] ml-auto shrink-0">just now</span>
               </div>
-              <p class="text-xs sm:text-[13px] text-slate-100 font-medium leading-snug break-words">
+              <p class="text-xs sm:text-[13px] text-[#f4f6fb] font-medium leading-snug break-words">
                 {{ item.text }}
               </p>
             </div>
@@ -753,6 +806,44 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- 6. Urban Anime Floating Chat & Activity Toasts -->
+    <div
+      v-if="!isCleanMode && chatToasts.length > 0"
+      class="chat-toasts-container fixed top-14 sm:top-18 right-3 sm:right-6 z-50 pointer-events-none flex flex-col gap-2.5 max-w-[320px] sm:max-w-[380px] w-full"
+    >
+      <transition-group name="toast-slide">
+        <div
+          v-for="toast in chatToasts"
+          :key="toast.id"
+          class="chat-toast-card pointer-events-auto cursor-pointer p-3 rounded-xl border-2 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] select-none bg-[#11141d] border-[#00f0ff] shadow-[4px_4px_0px_#000]"
+          @click="handleToastClick(toast)"
+        >
+          <div class="flex flex-col gap-1.5">
+            <!-- Header: Category + Role + Nickname -->
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span
+                  class="px-1.5 py-0.5 rounded text-[9px] font-display font-bold uppercase tracking-wider border shrink-0 bg-[#00f0ff] text-[#090b10] border-white"
+                >
+                  CHAT
+                </span>
+                <span class="text-xs font-bold text-white truncate">{{ toast.nickname }}</span>
+              </div>
+              <span class="text-[10px] font-mono font-bold text-[#d4ff00] uppercase tracking-wider shrink-0 flex items-center gap-0.5">
+                <span>OPEN</span>
+                <span>→</span>
+              </span>
+            </div>
+
+            <!-- Toast Body -->
+            <p class="text-xs sm:text-[13px] text-[#f4f6fb] font-medium leading-snug line-clamp-2 break-words">
+              {{ toast.text }}
+            </p>
+          </div>
+        </div>
+      </transition-group>
     </div>
   </div>
 </template>
@@ -1056,5 +1147,21 @@ onBeforeUnmount(() => {
 .supernova-banner-leave-to {
   opacity: 0;
   transform: scale(0.85) translateY(40px);
+}
+
+/* Urban Anime Chat Toast Transitions */
+.toast-slide-enter-active {
+  transition: all 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast-slide-leave-active {
+  transition: all 220ms cubic-bezier(0.4, 0, 1, 1);
+}
+.toast-slide-enter-from {
+  opacity: 0;
+  transform: translateX(48px);
+}
+.toast-slide-leave-to {
+  opacity: 0;
+  transform: translateX(36px) scale(0.95);
 }
 </style>

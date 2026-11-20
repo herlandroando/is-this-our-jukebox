@@ -145,7 +145,7 @@ async function loadBeatmapForTrack() {
     engine.loadBeatmap(beatmap, props.currentTime);
     startGameLoop();
   } catch (err: any) {
-    mapError.value = err.message || "Gagal memuat beatmap lagu";
+    mapError.value = err.message || "Failed to load track beatmap";
   } finally {
     isLoadingMap.value = false;
   }
@@ -341,7 +341,7 @@ function renderCanvas() {
 
     ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
     ctx.font = "bold 14px sans-serif";
-    ctx.fillText(num > 0 ? "SIAP-SIAP..." : "MULAI!", w / 2, h * 0.42 + 45);
+    ctx.fillText(num > 0 ? "GET READY..." : "GO!", w / 2, h * 0.42 + 45);
   }
 }
 
@@ -452,7 +452,7 @@ function skipToNextTrackImmediately() {
     role="dialog"
     aria-modal="true"
     aria-label="Rhythm Mania 4K Game"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-xl select-none touch-none overscroll-none animate-in fade-in duration-200"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-[#090b10]/95 backdrop-blur-xl select-none touch-none overscroll-none animate-in fade-in duration-200"
   >
     <!-- RESULT SCREEN -->
     <RhythmResultScreen
@@ -465,29 +465,29 @@ function skipToNextTrackImmediately() {
     <!-- ACTIVE GAMEPLAY CONTAINER -->
     <div
       v-else
-      class="relative w-full h-full max-w-lg flex flex-col items-center justify-between overflow-hidden"
+      class="relative w-full h-full max-w-lg flex flex-col items-center justify-between overflow-hidden bg-[#11141d]/80 sm:border-x sm:border-white/10"
     >
       <!-- Top HUD Header -->
-      <div class="w-full px-4 pt-3 pb-2 z-10 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent">
+      <div class="w-full px-4 pt-3 pb-2 z-10 flex items-center justify-between bg-[#161a25]/90 border-b border-white/10">
         <!-- Track Info -->
         <div class="flex items-center gap-2.5 truncate max-w-[50%]">
           <img
             v-if="track?.thumbnail"
             :src="track.thumbnail"
-            class="w-9 h-9 rounded-xl object-cover shrink-0 border border-neutral-700"
+            class="w-9 h-9 rounded-lg object-cover shrink-0 border border-white/15"
           />
           <div class="truncate">
             <div class="font-black text-xs sm:text-sm text-white truncate">{{ track?.title || "Mania 4K" }}</div>
-            <div class="text-[11px] text-neutral-400 truncate">{{ track?.artist || "IsThisOurJukebox" }}</div>
+            <div class="text-[11px] text-slate-400 truncate">{{ track?.artist || "IsThisOurJukebox" }}</div>
           </div>
         </div>
 
         <!-- Live Score & Accuracy -->
         <div class="text-right">
-          <div class="font-mono font-black text-base sm:text-lg text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-fuchsia-300">
+          <div class="font-mono font-black text-base sm:text-lg text-[#d4ff00] tabular-nums">
             {{ (engine?.score || 0).toLocaleString() }}
           </div>
-          <div class="text-xs font-mono font-bold text-emerald-400">
+          <div class="text-xs font-mono font-bold text-[#00f0ff] tabular-nums">
             {{ (engine?.accuracy || 100).toFixed(2) }}%
           </div>
         </div>
@@ -496,41 +496,41 @@ function skipToNextTrackImmediately() {
         <div class="flex items-center gap-1.5 ml-2">
           <button
             @click="isSettingsOpen = !isSettingsOpen"
-            class="w-8 h-8 rounded-full bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-xs text-neutral-300 cursor-pointer"
-            title="Pengaturan & Kalibrasi"
+            class="w-8 h-8 rounded-lg bg-[#090b10] hover:bg-white/10 border border-white/15 flex items-center justify-center text-xs text-slate-300 cursor-pointer"
+            title="Settings & Calibration"
           >
             ⚙️
           </button>
           <button
             @click="onClose"
-            class="h-8 px-2.5 rounded-full bg-neutral-800 hover:bg-rose-900 flex items-center gap-1 text-xs text-neutral-300 hover:text-white cursor-pointer"
-            title="Keluar (Esc)"
-            aria-label="Keluar dari game (Esc)"
+            class="h-8 px-2.5 rounded-lg bg-[#ff3366]/15 hover:bg-[#ff3366] border border-[#ff3366]/40 flex items-center gap-1 text-xs text-[#ff3366] hover:text-white font-bold cursor-pointer transition-colors"
+            title="Exit (Esc)"
+            aria-label="Exit game (Esc)"
           >
-            <span class="kbd-badge text-[9px]">Esc</span>
+            <span class="kbd-badge text-[9px] bg-[#090b10] text-slate-300 border-white/20">Esc</span>
             <span>✕</span>
           </button>
         </div>
       </div>
 
       <!-- Health (HP) Bar -->
-      <div class="w-full px-4 z-10">
-        <div class="w-full h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+      <div class="w-full px-4 pt-2 z-10">
+        <div class="w-full h-1.5 bg-[#090b10] border border-white/10 rounded-full overflow-hidden">
           <div
-            class="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-indigo-500 transition-all duration-150"
+            class="h-full bg-gradient-to-r from-[#ff3366] via-[#00f0ff] to-[#d4ff00] transition-all duration-150"
             :style="{ width: `${engine?.hp || 100}%` }"
           ></div>
         </div>
       </div>
 
       <!-- Difficulty Selector Pills -->
-      <div class="z-10 flex items-center gap-1.5 my-1 bg-neutral-900/80 p-1 rounded-xl border border-neutral-800 text-[11px] font-bold">
+      <div class="z-10 flex items-center gap-1 my-1.5 bg-[#090b10] p-1 rounded-xl border border-white/15 text-[11px] font-mono font-black uppercase">
         <button
           v-for="d in (['easy', 'normal', 'hard'] as Difficulty[])"
           :key="d"
           @click="changeDifficulty(d)"
-          class="px-2.5 py-0.5 rounded-lg capitalize transition-all cursor-pointer"
-          :class="difficulty === d ? 'bg-indigo-600 text-white shadow' : 'text-neutral-400 hover:text-white'"
+          class="px-3 py-1 rounded-lg uppercase transition-all cursor-pointer"
+          :class="difficulty === d ? 'bg-[#d4ff00] text-[#090b10]' : 'text-slate-400 hover:text-white'"
         >
           {{ d }}
         </button>
@@ -551,38 +551,38 @@ function skipToNextTrackImmediately() {
         <!-- Loading Overlay -->
         <div
           v-if="isLoadingMap"
-          class="absolute inset-0 bg-black/70 flex flex-col items-center justify-center text-white"
+          class="absolute inset-0 bg-[#090b10]/80 flex flex-col items-center justify-center text-white"
         >
           <div class="text-3xl animate-spin mb-3">💿</div>
-          <div class="font-bold text-sm">Menyiapkan Beatmap 4K...</div>
+          <div class="font-bold text-sm font-mono text-[#00f0ff]">Preparing 4K Beatmap...</div>
         </div>
 
         <!-- Error Overlay -->
         <div
           v-if="mapError"
-          class="absolute inset-0 bg-black/80 flex flex-col items-center justify-center p-6 text-center text-white"
+          class="absolute inset-0 bg-[#090b10]/85 flex flex-col items-center justify-center p-6 text-center text-white"
         >
           <div class="text-3xl mb-2">⚠️</div>
-          <div class="font-bold text-rose-400 mb-3">{{ mapError }}</div>
+          <div class="font-bold text-[#ff3366] mb-3">{{ mapError }}</div>
           <button
             @click="loadBeatmapForTrack"
-            class="px-4 py-2 bg-indigo-600 rounded-xl text-xs font-bold"
+            class="px-4 py-2 bg-[#d4ff00] text-[#090b10] rounded-xl text-xs font-black uppercase cursor-pointer"
           >
-            Coba Lagi
+            Try Again
           </button>
         </div>
       </div>
 
       <!-- Mobile Touch Helper Bar (Shows 4 Columns explicitly for mobile users) -->
-      <div class="w-full grid grid-cols-4 gap-1 p-2 bg-black/60 border-t border-neutral-900 sm:hidden">
+      <div class="w-full grid grid-cols-4 gap-1.5 p-2 bg-[#090b10] border-t border-white/10 sm:hidden">
         <div
           v-for="(key, l) in currentKeybinds"
           :key="l"
-          class="py-3.5 rounded-xl text-center font-black text-sm border transition-all"
+          class="py-3.5 rounded-xl text-center font-mono font-black text-sm border transition-all"
           :class="
             engine?.laneKeysDown[l]
-              ? 'bg-cyan-500/30 border-cyan-400 text-white'
-              : 'bg-neutral-900 border-neutral-800 text-neutral-400'
+              ? 'bg-[#00f0ff]/25 border-[#00f0ff] text-[#00f0ff]'
+              : 'bg-[#161a25] border-white/15 text-slate-400'
           "
         >
           {{ key }}
@@ -592,18 +592,18 @@ function skipToNextTrackImmediately() {
       <!-- Settings / Calibration Drawer -->
       <div
         v-if="isSettingsOpen"
-        class="absolute inset-x-4 top-16 z-30 bg-neutral-900 border border-neutral-700 rounded-2xl p-4 text-white shadow-2xl animate-in fade-in zoom-in-95"
+        class="absolute inset-x-4 top-16 z-30 bg-[#161a25] border border-white/20 rounded-2xl p-4 text-white shadow-[0_24px_48px_rgba(0,0,0,0.8)] animate-in fade-in zoom-in-95"
       >
-        <div class="flex items-center justify-between pb-2 border-b border-neutral-800 mb-3">
-          <h3 class="font-bold text-sm">⚙️ Pengaturan & Kalibrasi Audio</h3>
-          <button @click="isSettingsOpen = false" class="text-xs text-neutral-400 hover:text-white cursor-pointer">✕</button>
+        <div class="flex items-center justify-between pb-2 border-b border-white/10 mb-3">
+          <h3 class="font-black text-sm font-display uppercase">⚙️ Audio Settings &amp; Calibration</h3>
+          <button @click="isSettingsOpen = false" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
         </div>
 
         <div class="space-y-3 text-xs">
           <div>
             <div class="flex justify-between font-semibold mb-1">
               <span>Audio Offset:</span>
-              <span class="font-mono text-cyan-400">{{ offsetCalibration > 0 ? `+${offsetCalibration}` : offsetCalibration }} ms</span>
+              <span class="font-mono text-[#00f0ff]">{{ offsetCalibration > 0 ? `+${offsetCalibration}` : offsetCalibration }} ms</span>
             </div>
             <input
               type="range"
@@ -612,17 +612,17 @@ function skipToNextTrackImmediately() {
               step="5"
               v-model.number="offsetCalibration"
               @change="saveOffset(offsetCalibration)"
-              class="w-full accent-indigo-500"
+              class="w-full accent-[#d4ff00]"
             />
-            <p class="text-[10px] text-neutral-400 mt-0.5">
-              Geser ke kanan (+) jika menggunakan earphone Bluetooth/TWS untuk kompensasi delay.
+            <p class="text-[10px] text-slate-400 mt-0.5">
+              Slide right (+) if you're using Bluetooth headphones or earbuds to compensate for delay.
             </p>
           </div>
 
           <div>
-            <div class="font-semibold mb-1">Tombol Keyboard (PC):</div>
-            <div class="text-[11px] text-neutral-300 font-mono bg-neutral-800 p-2 rounded-lg">
-              Kolom 1: <b>D</b> • Kolom 2: <b>F</b> • Kolom 3: <b>J</b> • Kolom 4: <b>K</b>
+            <div class="font-semibold mb-1">Keyboard Controls (PC):</div>
+            <div class="text-[11px] text-slate-200 font-mono bg-[#090b10] border border-white/10 p-2 rounded-lg">
+              Lane 1: <b>D</b> • Lane 2: <b>F</b> • Lane 3: <b>J</b> • Lane 4: <b>K</b>
             </div>
           </div>
         </div>
@@ -631,28 +631,28 @@ function skipToNextTrackImmediately() {
       <!-- DJ Song Changed Alert Dialog -->
       <div
         v-if="showTrackChangedDialog"
-        class="absolute inset-x-4 bottom-20 z-40 bg-neutral-900/95 border border-amber-500/60 rounded-3xl p-4 shadow-2xl text-white animate-in zoom-in-95"
+        class="absolute inset-x-4 bottom-20 z-40 bg-[#11141d] border border-[#ffb800]/60 rounded-2xl p-4 shadow-2xl text-white animate-in zoom-in-95"
       >
-        <div class="flex items-center gap-2 text-amber-400 font-black text-sm mb-1">
+        <div class="flex items-center gap-2 text-[#ffb800] font-black text-sm mb-1">
           <span>⚠️</span>
-          <span>Lagu Telah Diganti oleh DJ!</span>
+          <span>Track Changed by DJ!</span>
         </div>
-        <p class="text-xs text-neutral-300 mb-3">
-          DJ telah mengganti lagu antrean ke: <b>{{ pendingNextTrack?.title }}</b>.
-          Skor Anda saat ini: <b>{{ (engine?.score || 0).toLocaleString() }}</b> (Combo {{ engine?.maxCombo }}x).
+        <p class="text-xs text-slate-300 mb-3">
+          The DJ switched the track to: <b>{{ pendingNextTrack?.title }}</b>.
+          Your current score: <b>{{ (engine?.score || 0).toLocaleString() }}</b> ({{ engine?.maxCombo }}x combo).
         </p>
         <div class="flex gap-2">
           <button
             @click="submitPartialAndContinueNext"
-            class="flex-1 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-bold text-xs cursor-pointer"
+            class="flex-1 py-2 bg-[#d4ff00] hover:bg-white text-[#090b10] rounded-xl font-black text-xs cursor-pointer"
           >
-            Submit Skor Lagu Ini
+            Submit Score for This Song
           </button>
           <button
             @click="skipToNextTrackImmediately"
-            class="py-2 px-3 bg-neutral-800 hover:bg-neutral-700 rounded-xl font-bold text-xs text-neutral-300 cursor-pointer"
+            class="py-2 px-3 bg-[#161a25] hover:bg-white/10 rounded-xl font-bold text-xs text-slate-300 border border-white/15 cursor-pointer"
           >
-            Lanjut Lagu Baru
+            Continue to New Song
           </button>
         </div>
       </div>

@@ -195,7 +195,7 @@ export function getYouTubeCookieStatus(): YouTubeCookieStatus {
       hasCookies: false,
       isLoggedIn: false,
       loginInProgress: inProgress,
-      statusMessage: inProgress ? "Menunggu login di peramban..." : lastStatusMessage || "Belum login",
+      statusMessage: inProgress ? "Waiting for browser login..." : lastStatusMessage || "Not signed in",
     };
   }
   try {
@@ -206,14 +206,14 @@ export function getYouTubeCookieStatus(): YouTubeCookieStatus {
       lastModified: stats.mtimeMs,
       isLoggedIn: stats.size > 200,
       loginInProgress: inProgress,
-      statusMessage: inProgress ? "Memperbarui login di peramban..." : "Akun YouTube terhubung (Cookies aktif)",
+      statusMessage: inProgress ? "Refreshing browser login..." : "YouTube account connected (Cookies active)",
     };
   } catch {
     return {
       hasCookies: false,
       isLoggedIn: false,
       loginInProgress: inProgress,
-      statusMessage: "Error membaca cookies",
+      statusMessage: "Error reading cookies",
     };
   }
 }
@@ -239,7 +239,7 @@ export function deleteYouTubeCookies(): boolean {
   // Delete the browser profile to remove saved accounts, login history, and cached tokens
   const profileDeleted = deleteLoginProfile();
 
-  lastStatusMessage = "Cookies dan riwayat login berhasil dibersihkan.";
+  lastStatusMessage = "Cookies and login history cleared.";
   console.log("[auth-yt] YouTube cookies and browser login profile cleared.");
   notifyStatusChange();
 
@@ -291,21 +291,21 @@ export function cancelYouTubeLogin() {
     killProcessTree(activeLoginProcess);
     activeLoginProcess = null;
   }
-  lastStatusMessage = "Sesi login dibatalkan.";
+  lastStatusMessage = "Login session cancelled.";
   console.log("[auth-yt] YouTube login cancelled.");
   notifyStatusChange();
 }
 
 export async function startYouTubeLogin(): Promise<{ success: boolean; message: string }> {
   if (isLoginInProgress()) {
-    return { success: false, message: "Sesi login YouTube sudah sedang berjalan." };
+    return { success: false, message: "A YouTube login session is already in progress." };
   }
 
   const browserBin = findBrowserBinary();
   if (!browserBin) {
     return {
       success: false,
-      message: "Browser Chrome, Chromium, Edge, atau Brave tidak ditemukan di sistem ini. Silakan instal browser terlebih dahulu.",
+      message: "Chrome, Chromium, Edge, or Brave was not found on this system. Please install a browser first.",
     };
   }
 
@@ -316,7 +316,7 @@ export async function startYouTubeLogin(): Promise<{ success: boolean; message: 
   const profileDir = getProfileDirPath();
   const cdpPort = 9222;
 
-  console.log(`[auth-yt] Meluncurkan browser login: ${browserBin}`);
+  console.log(`[auth-yt] Launching login browser: ${browserBin}`);
   try {
     const proc = spawn([
       browserBin,
@@ -335,7 +335,7 @@ export async function startYouTubeLogin(): Promise<{ success: boolean; message: 
     // Detect if user manually closes the browser
     proc.exited.then(() => {
       if (activeLoginProcess === proc) {
-        console.log("[auth-yt] Jendela peramban ditutup oleh pengguna.");
+        console.log("[auth-yt] Browser window closed by user.");
         cancelYouTubeLogin();
         // Clean up profile directory after window closed without completing login
         setTimeout(() => {
@@ -345,10 +345,10 @@ export async function startYouTubeLogin(): Promise<{ success: boolean; message: 
     });
   } catch (err: any) {
     activeLoginProcess = null;
-    return { success: false, message: `Gagal meluncurkan browser: ${err?.message || err}` };
+    return { success: false, message: `Failed to launch browser: ${err?.message || err}` };
   }
 
-  lastStatusMessage = "Jendela browser dibuka. Menunggu login Google/YouTube...";
+  lastStatusMessage = "Browser window opened. Waiting for Google/YouTube sign-in...";
   notifyStatusChange();
 
   // Run CDP polling in background without blocking the HTTP request
@@ -356,18 +356,18 @@ export async function startYouTubeLogin(): Promise<{ success: boolean; message: 
 
   return {
     success: true,
-    message: "Jendela browser login telah dibuka. Silakan login ke akun Google/YouTube Anda.",
+    message: "Login browser window opened. Please sign in to your Google/YouTube account.",
   };
 }
 
 function runBackgroundCdpWatcher(cdpPort: number) {
   let isDone = false;
 
-  // Timeout 5 menit maksimal untuk login
+  // 5-minute max timeout for login
   activeTimeout = setTimeout(() => {
     if (!isDone) {
       isDone = true;
-      lastStatusMessage = "Waktu login habis (timeout 5 menit).";
+      lastStatusMessage = "Login timed out (5 minute limit).";
       cancelYouTubeLogin();
     }
   }, 5 * 60 * 1000);
@@ -384,7 +384,7 @@ function runBackgroundCdpWatcher(cdpPort: number) {
       activeCdpWs = new WebSocket(wsUrl);
 
       activeCdpWs.onopen = () => {
-        console.log("[auth-yt] Terhubung ke Chrome DevTools Protocol. Menunggu login...");
+        console.log("[auth-yt] Connected to Chrome DevTools Protocol. Waiting for sign-in...");
         let reqId = 1;
 
         activePollInterval = setInterval(() => {
@@ -415,11 +415,11 @@ function runBackgroundCdpWatcher(cdpPort: number) {
               Bun.write(targetFile, netscapeData);
 
               if (!isDone) {
-                console.log("[auth-yt] Sesi login YouTube terdeteksi! Mengekstrak cookies...");
+                console.log("[auth-yt] YouTube login session detected! Extracting cookies...");
                 isDone = true;
-                console.log(`[auth-yt] Cookies tersimpan di ${targetFile} (${cookies.length} cookies).`);
+                console.log(`[auth-yt] Cookies saved to ${targetFile} (${cookies.length} cookies).`);
 
-                lastStatusMessage = `Berhasil login! (${cookies.length} cookies tersimpan)`;
+                lastStatusMessage = `Signed in! (${cookies.length} cookies saved)`;
 
                 setTimeout(() => {
                   cancelYouTubeLogin();
@@ -458,7 +458,7 @@ function runBackgroundCdpWatcher(cdpPort: number) {
       clearInterval(initTimer);
       if (!isDone) {
         isDone = true;
-        lastStatusMessage = "Gagal menghubungkan ke protokol debugging peramban.";
+        lastStatusMessage = "Failed to connect to browser debugging protocol.";
         cancelYouTubeLogin();
       }
       return;

@@ -54,12 +54,13 @@ defineProps<{
   align-items: center;
   gap: 0.65rem;
   padding: 0.75rem 1rem;
-  border-radius: var(--radius-md);
+  border-radius: 10px;
   font-size: 0.85rem;
-  font-weight: 500;
-  box-shadow: var(--shadow-lg);
+  font-weight: 600;
+  box-shadow: 4px 4px 0px #000000;
   pointer-events: auto;
-  background: rgba(18, 20, 29, 0.92);
+  background: #11141d;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
 }
 
 .toast-icon {
@@ -68,25 +69,26 @@ defineProps<{
 
 .toast-message {
   line-height: 1.3;
+  color: #f4f6fb;
 }
 
 .toast-info {
-  border-color: rgba(99, 102, 241, 0.4);
+  border-color: #00f0ff;
 }
 
 .toast-success {
-  border-color: rgba(16, 185, 129, 0.4);
-  color: #34d399;
+  border-color: #d4ff00;
+  color: #d4ff00;
 }
 
 .toast-warning {
-  border-color: rgba(245, 158, 11, 0.4);
-  color: #fbbf24;
+  border-color: #ffb800;
+  color: #ffb800;
 }
 
 .toast-error {
-  border-color: rgba(244, 63, 94, 0.4);
-  color: #fb7185;
+  border-color: #ff3366;
+  color: #ff3366;
 }
 
 /* Toast transitions */

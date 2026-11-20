@@ -34,14 +34,14 @@ const sizeClasses = computed(() => {
     case "sm":
       return "w-9 h-9 sm:w-10 sm:h-10";
     case "md":
-      return "w-56 h-72 sm:w-64 sm:h-80";
+      return "w-44 h-56 sm:w-52 sm:h-64";
     case "xl":
-      return "w-[320px] h-[390px] sm:w-[420px] sm:h-[500px] xl:w-[480px] xl:h-[570px]";
+      return "w-[280px] h-[340px] sm:w-[360px] sm:h-[430px] xl:w-[420px] xl:h-[500px]";
     case "full":
-      return "w-full h-full max-w-[540px] max-h-[620px]";
+      return "w-full h-full max-w-[480px] max-h-[560px]";
     case "lg":
     default:
-      return "w-[280px] h-[340px] sm:w-[340px] sm:h-[410px] xl:w-[380px] xl:h-[450px]";
+      return "w-[220px] h-[270px] sm:w-[270px] sm:h-[330px] xl:w-[300px] xl:h-[360px]";
   }
 });
 </script>

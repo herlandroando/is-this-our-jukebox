@@ -7,6 +7,7 @@ import type {
   ServerState,
   ShoutoutBroadcastItem,
   ToastItem,
+  ChatMessage,
 } from "./types.ts";
 
 export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "offline";
@@ -37,10 +38,18 @@ export class JukeboxClient {
   public lyricBombState = ref<import("./types.ts").LyricBombState | null>(null);
   public isLyricBombInvitationOpen = ref(false);
 
+  // Beat Sprinter Game State
+  public beatSprinterState = ref<import("./types.ts").BeatSprinterState | null>(null);
+  public isBeatSprinterInvitationOpen = ref(false);
+
+  // Chat State
+  public unreadChatCount = ref(0);
+
   private timeListeners = new Set<(currentTime: number, duration: number) => void>();
   private seekListeners = new Set<(time: number) => void>();
   private reactionListeners = new Set<(reaction: ReactionBroadcastItem) => void>();
   private shoutoutListeners = new Set<(shoutout: ShoutoutBroadcastItem) => void>();
+  private chatListeners = new Set<(msg: ChatMessage) => void>();
   private comboResetListeners = new Set<(lastCombo: number, emoji?: string) => void>();
   private triviaTimerStartListeners = new Set<
     (payload: {
@@ -144,6 +153,14 @@ export class JukeboxClient {
         this.lyricBombState.value.players[this.clientId.value]
       ) {
         this.joinLyricBomb();
+      }
+      // Jika game beat sprinter sedang aktif dan klien adalah peserta, kirim join untuk sync
+      if (
+        this.beatSprinterState.value &&
+        this.beatSprinterState.value.status !== "idle" &&
+        this.beatSprinterState.value.players[this.clientId.value]
+      ) {
+        this.joinBeatSprinter();
       }
     };
 
@@ -261,6 +278,12 @@ export class JukeboxClient {
         }
         break;
 
+      case "chat:new":
+        for (const cb of this.chatListeners) {
+          cb(msg.message);
+        }
+        break;
+
       case "comboReset":
         for (const cb of this.comboResetListeners) {
           cb(msg.lastCombo, msg.emoji);
@@ -350,6 +373,30 @@ export class JukeboxClient {
       case "lyricbomb:closed":
         this.lyricBombState.value = null;
         this.isLyricBombInvitationOpen.value = false;
+        break;
+
+      case "beatsprinter:stateSync":
+        this.beatSprinterState.value = msg.state;
+        if (msg.state.status === "idle") {
+          this.isBeatSprinterInvitationOpen.value = false;
+        } else if (
+          this.clientId.value &&
+          msg.state.players[this.clientId.value] &&
+          msg.state.players[this.clientId.value].isOnline === false
+        ) {
+          this.joinBeatSprinter();
+        }
+        break;
+
+      case "beatsprinter:lobbyCreated":
+        if (this.clientId.value && msg.hostId !== this.clientId.value) {
+          this.isBeatSprinterInvitationOpen.value = true;
+        }
+        break;
+
+      case "beatsprinter:closed":
+        this.beatSprinterState.value = null;
+        this.isBeatSprinterInvitationOpen.value = false;
         break;
 
       case "youtubeAuthStatus":
@@ -481,6 +528,19 @@ export class JukeboxClient {
     this.send({ type: "shoutout", text });
   }
 
+  public onChat(cb: (msg: ChatMessage) => void): () => void {
+    this.chatListeners.add(cb);
+    return () => this.chatListeners.delete(cb);
+  }
+
+  public sendChat(text: string) {
+    this.send({ type: "chat:send", text });
+  }
+
+  public resetUnreadChatCount() {
+    this.unreadChatCount.value = 0;
+  }
+
   public onTimeUpdate(cb: (currentTime: number, duration: number) => void): () => void {
     this.timeListeners.add(cb);
     return () => this.timeListeners.delete(cb);
@@ -595,6 +655,82 @@ export class JukeboxClient {
 
   public closeLyricBomb() {
     this.send({ type: "lyricbomb:close", token: this.token || undefined });
+  }
+
+  // --- Beat Sprinter Actions ---
+
+  public createBeatSprinter() {
+    this.send({ type: "beatsprinter:create", token: this.token || undefined });
+  }
+
+  public joinBeatSprinter() {
+    this.send({ type: "beatsprinter:join" });
+  }
+
+  public leaveBeatSprinter() {
+    this.send({ type: "beatsprinter:leave" });
+  }
+
+  public setBeatSprinterReady(isReady: boolean) {
+    this.send({ type: "beatsprinter:ready", isReady });
+  }
+
+  public setBeatSprinterHostPlaying(isPlaying: boolean) {
+    this.send({ type: "beatsprinter:setHostPlaying", isPlaying, token: this.token || undefined });
+  }
+
+  public setBeatSprinterTotalRaces(totalRaces: number) {
+    this.send({ type: "beatsprinter:setTotalRaces", totalRaces, token: this.token || undefined });
+  }
+
+  public setBeatSprinterAudioMode(mode: "host" | "self") {
+    this.send({ type: "beatsprinter:setAudioMode", mode });
+  }
+
+  public startBeatSprinter() {
+    this.send({ type: "beatsprinter:start", token: this.token || undefined });
+  }
+
+  public selectBeatSprinterSong(song: {
+    videoId: string;
+    title: string;
+    artist: string;
+    duration: number;
+    thumbnail?: string;
+  }) {
+    this.send({ type: "beatsprinter:selectSong", song });
+  }
+
+  public randomBeatSprinterSong() {
+    this.send({ type: "beatsprinter:randomSong" });
+  }
+
+  public reportBeatSprinterAudioReady() {
+    this.send({ type: "beatsprinter:audioReady" });
+  }
+
+  public submitBeatSprinterGateResult(submission: import("./types.ts").BeatSprinterGateResultSubmission) {
+    this.send({ type: "beatsprinter:gateResult", submission });
+  }
+
+  public reportBeatSprinterAudioIssue() {
+    this.send({ type: "beatsprinter:reportAudioIssue" });
+  }
+
+  public skipBeatSprinterSong() {
+    this.send({ type: "beatsprinter:skipSong", token: this.token || undefined });
+  }
+
+  public nextBeatSprinterRace() {
+    this.send({ type: "beatsprinter:nextRace", token: this.token || undefined });
+  }
+
+  public rematchBeatSprinter() {
+    this.send({ type: "beatsprinter:rematch", token: this.token || undefined });
+  }
+
+  public closeBeatSprinter() {
+    this.send({ type: "beatsprinter:close", token: this.token || undefined });
   }
 
   public send(msg: ClientMessage) {

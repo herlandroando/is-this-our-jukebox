@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { QueueTrack, SearchResult } from "./types.ts";
+import type { QueueTrack, SearchResult, ChatMessage, MemberRole } from "./types.ts";
 import type { TriviaPresetItem } from "./trivia/types.ts";
 import type {
   RhythmBeatmap,
@@ -106,6 +106,7 @@ class JukeboxDatabase {
   private getMetadataStmt!: ReturnType<Database["prepare"]>;
   private getMetadataByArtistTitleStmt!: ReturnType<Database["prepare"]>;
   private saveMetadataStmt!: ReturnType<Database["prepare"]>;
+  private saveChatMessageStmt!: ReturnType<Database["prepare"]>;
 
   constructor() {
     const isTestEnv =
@@ -188,6 +189,12 @@ class JukeboxDatabase {
         tags_json = excluded.tags_json,
         source = excluded.source,
         updated_at = excluded.updated_at
+    `);
+
+    this.saveChatMessageStmt = this.db.prepare(`
+      INSERT INTO chat_messages (
+        client_id, nickname, role, category, type, text, metadata_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
   }
 
@@ -330,6 +337,24 @@ class JukeboxDatabase {
       );
     `);
     this.seedDefaultTriviaPresets();
+
+    // 9. Persistent Chat Messages & Activity Log Table
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS chat_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        client_id TEXT,
+        nickname TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'member',
+        category TEXT NOT NULL,
+        type TEXT NOT NULL,
+        text TEXT NOT NULL,
+        metadata_json TEXT DEFAULT '{}',
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_chat_messages_id_desc ON chat_messages (id DESC);
+      CREATE INDEX IF NOT EXISTS idx_chat_messages_cat_id ON chat_messages (category, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_chat_messages_created ON chat_messages (created_at DESC);
+    `);
   }
 
   public purgeTestingTracks(): void {
@@ -353,6 +378,12 @@ class JukeboxDatabase {
            OR lower(track_title) LIKE '%lagu test%'
            OR lower(track_title) LIKE '%test track%'
            OR lower(track_title) LIKE '%testing%'
+      `);
+      this.db.run(`
+        DELETE FROM chat_messages
+        WHERE lower(nickname) IN ('tester', 'test user', 'sarah dev', 'alex host')
+           OR lower(text) LIKE '%test%'
+           OR lower(COALESCE(client_id, '')) LIKE 'test%'
       `);
 
       const np = this.loadNowPlaying();
@@ -915,6 +946,70 @@ class JukeboxDatabase {
     } catch (err) {
       console.warn("[db] seedDefaultTriviaPresets error:", err);
     }
+
+    this.migrateBuiltinTriviaPresetsToEnglish();
+  }
+
+  private migrateBuiltinTriviaPresetsToEnglish(): void {
+    const englishPresets: Array<{ id: string; name: string; description: string }> = [
+      {
+        id: "room-vibe",
+        name: "Room Queue & Vibe 🎧",
+        description: "Built from your current queue and related Auto DJ picks!",
+      },
+      {
+        id: "pop-indo",
+        name: "2000s Indo Pop (Nostalgia) 🎸",
+        description: "Classic 2000s Indonesian pop anthems (Sheila On 7, Dewa 19, Padi).",
+      },
+      {
+        id: "indie-indo",
+        name: "Modern Indo & Indie ✨",
+        description: "Popular modern Indonesian & indie favorites (Hindia, Tulus, Bernadya).",
+      },
+      {
+        id: "rock-indo",
+        name: "Indonesian Rock Legends ⚡",
+        description: "High-energy Indonesian rock classics (Slank, Jamrud, Kotak).",
+      },
+      {
+        id: "western-classics",
+        name: "Rock & Western Classics 🌍",
+        description: "Timeless global chart-toppers (Queen, Nirvana, Coldplay, Bruno Mars).",
+      },
+      {
+        id: "hits-00s",
+        name: "2000s Global Throwbacks 💿",
+        description: "Iconic 2000s international pop & rock hits (Maroon 5, Kelly Clarkson).",
+      },
+      {
+        id: "kpop",
+        name: "K-Pop Super Hits 💖",
+        description: "Top K-Pop bangers across generations (BTS, BLACKPINK, NewJeans).",
+      },
+      {
+        id: "anime-jp",
+        name: "Anime OST & J-Pop 🌸",
+        description: "Iconic anime openings & trending J-Pop (YOASOBI, Yorushika, Creepy Nuts).",
+      },
+      {
+        id: "office-history",
+        name: "Room History Favorites 🏢",
+        description: "Guess the tracks your room plays the most!",
+      },
+    ];
+
+    try {
+      const updateStmt = this.db.prepare(
+        "UPDATE trivia_presets SET name = ?, description = ?, updated_at = ? WHERE id = ? AND is_builtin = 1"
+      );
+      const now = Date.now();
+      for (const preset of englishPresets) {
+        updateStmt.run(preset.name, preset.description, now, preset.id);
+      }
+    } catch (err) {
+      console.warn("[db] migrateBuiltinTriviaPresetsToEnglish error:", err);
+    }
   }
 
   public getAllTriviaPresets(onlyEnabled = true): TriviaPresetItem[] {
@@ -1093,6 +1188,99 @@ class JukeboxDatabase {
     } catch (err) {
       console.warn("[db] getTracksByArtist error:", err);
       return [];
+    }
+  }
+
+  // --- Chat Messages & Activity Log Persistence ---
+
+  public saveChatMessage(msg: {
+    clientId?: string;
+    nickname: string;
+    role?: MemberRole;
+    category: "chat" | "song" | "game" | "system";
+    type: string;
+    text: string;
+    metadata?: Record<string, any>;
+  }): ChatMessage {
+    const now = Date.now();
+    const resolvedRole = msg.role || "member";
+    const info = this.saveChatMessageStmt.run(
+      msg.clientId || null,
+      msg.nickname,
+      resolvedRole,
+      msg.category,
+      msg.type,
+      msg.text,
+      JSON.stringify(msg.metadata || {}),
+      now
+    );
+
+    return {
+      id: Number(info.lastInsertRowid),
+      clientId: msg.clientId,
+      nickname: msg.nickname,
+      role: resolvedRole,
+      category: msg.category,
+      type: msg.type,
+      text: msg.text,
+      metadata: msg.metadata || {},
+      createdAt: now,
+    };
+  }
+
+  public getChatHistory(options: {
+    beforeId?: number;
+    limit?: number;
+    category?: string;
+  }): { messages: ChatMessage[]; hasMore: boolean } {
+    try {
+      const limit = Math.min(Math.max(Number(options.limit) || 30, 1), 100);
+      const beforeId = options.beforeId ? Number(options.beforeId) : null;
+      const cat = (options.category || "all").toLowerCase();
+
+      let query = `SELECT * FROM chat_messages WHERE 1=1`;
+      const params: any[] = [];
+
+      if (beforeId !== null && !isNaN(beforeId) && beforeId > 0) {
+        query += ` AND id < ?`;
+        params.push(beforeId);
+      }
+
+      if (cat === "chat") {
+        query += ` AND category = 'chat'`;
+      } else if (cat === "log" || cat === "activity") {
+        query += ` AND category IN ('song', 'game', 'system')`;
+      } else if (cat !== "all") {
+        query += ` AND category = ?`;
+        params.push(cat);
+      }
+
+      query += ` ORDER BY id DESC LIMIT ?`;
+      params.push(limit + 1);
+
+      const rows = this.db.prepare(query).all(...params) as any[];
+      const hasMore = rows.length > limit;
+      const pagedRows = hasMore ? rows.slice(0, limit) : rows;
+
+      // Map rows to ChatMessage and sort chronologically (oldest to newest for feed display)
+      const messages: ChatMessage[] = pagedRows
+        .reverse()
+        .map((r) => ({
+          id: r.id,
+          clientId: r.client_id || undefined,
+          nickname: r.nickname,
+          role: r.role || "member",
+          category: r.category,
+          type: r.type,
+          text: r.text,
+          metadata: r.metadata_json ? JSON.parse(r.metadata_json) : {},
+          createdAt: r.created_at,
+        }));
+
+      return { messages, hasMore };
+    } catch (err) {
+      console.error("[db] Error getting chat history:", err);
+      return { messages: [], hasMore: false };
     }
   }
 

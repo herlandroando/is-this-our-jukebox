@@ -176,14 +176,14 @@ export async function prepareLyricBombSong(params: {
     if (!lyricsData || !lyricsData.lines || lyricsData.lines.length === 0) {
       return {
         valid: false,
-        reason: "Lirik tidak ditemukan untuk lagu ini.",
+        reason: "No lyrics were found for this song.",
       };
     }
 
     if (!lyricsData.synced) {
       return {
         valid: false,
-        reason: "Lirik lagu ini belum memiliki sinkronisasi waktu (synced timestamps).",
+        reason: "This song doesn't have time-synced lyrics yet.",
       };
     }
 
@@ -198,7 +198,7 @@ export async function prepareLyricBombSong(params: {
     if (rawLines.length < 5) {
       return {
         valid: false,
-        reason: "Jumlah baris lirik bersinkronisasi terlalu sedikit untuk dimainkan.",
+        reason: "Not enough synced lyric lines to play this track.",
       };
     }
 
@@ -209,7 +209,7 @@ export async function prepareLyricBombSong(params: {
     if (finalSegments.length < 3) {
       return {
         valid: false,
-        reason: "Baris lirik yang valid dan dapat dipecah kata terlalu sedikit.",
+        reason: "Not enough playable lyric lines to build segments for this track.",
       };
     }
 
@@ -237,7 +237,7 @@ export async function prepareLyricBombSong(params: {
   } catch (err: any) {
     return {
       valid: false,
-      reason: `Gagal memproses lirik: ${err?.message || "Unknown error"}`,
+      reason: `Failed to process lyrics: ${err?.message || "Unknown error"}`,
     };
   }
 }

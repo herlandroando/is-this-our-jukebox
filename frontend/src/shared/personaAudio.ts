@@ -99,7 +99,7 @@ class PersonaSoundEngine {
   }
 
   /**
-   * Sharp P5 sword slash / gun cocking impact (selecting an answer)
+   * Sharp arcade slash / lock-in confirmation (selecting an answer)
    */
   public playSelect() {
     this.haptic(25);
@@ -146,7 +146,7 @@ class PersonaSoundEngine {
   }
 
   /**
-   * Bold P5 ready lock confirmation (heavy kick + resonant chime)
+   * Bold ready lock confirmation (heavy kick + resonant chime)
    */
   public playReady() {
     this.haptic([15, 30, 25]);
@@ -219,7 +219,7 @@ class PersonaSoundEngine {
   }
 
   /**
-   * Persona 5 Weakness / Critical Hit!
+   * Correct Answer / High-Impact Hit!
    * Bright brass acid-jazz power chord + metallic impact sweep
    */
   public playCriticalHit() {
@@ -278,7 +278,7 @@ class PersonaSoundEngine {
   }
 
   /**
-   * Persona 5 Miss / Wrong Guess!
+   * Miss / Wrong Guess!
    * Heavy muffled sub-bass drop + vinyl dull thud
    */
   public playMiss() {
@@ -448,7 +448,7 @@ class PersonaSoundEngine {
   }
 
   /**
-   * All-Out Attack Victory Fanfare!
+   * Grand Victory Fanfare!
    * Rapid drum roll + triumphant acid jazz brass hits
    */
   public playAllOutAttack() {

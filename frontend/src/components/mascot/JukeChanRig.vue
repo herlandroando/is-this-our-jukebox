@@ -392,7 +392,7 @@ function handleHitZone(zone: HitZone, ev: MouseEvent) {
           class="cursor-pointer"
           @click="(e) => handleHitZone('body', e)"
         >
-          <title>Sentuh Juke-chan untuk mengobrol!</title>
+          <title>Tap Juke-chan to chat!</title>
         </path>
       </g>
 
@@ -992,7 +992,7 @@ function handleHitZone(zone: HitZone, ev: MouseEvent) {
             class="cursor-pointer"
             @click="(e) => handleHitZone('ahoge', e)"
           >
-            <title>Sentil antena ahoge Juke-chan!</title>
+            <title>Flick Juke-chan's ahoge!</title>
           </circle>
 
           <!-- Headpat Crown Hit-Zone -->
@@ -1005,7 +1005,7 @@ function handleHitZone(zone: HitZone, ev: MouseEvent) {
             class="cursor-pointer"
             @click="(e) => handleHitZone('head', e)"
           >
-            <title>Elus kepala Juke-chan ♪</title>
+            <title>Pat Juke-chan's head ♪</title>
           </ellipse>
 
           <!-- Left & Right DJ Headphone Earcup Hit-Zones -->
@@ -1019,7 +1019,7 @@ function handleHitZone(zone: HitZone, ev: MouseEvent) {
             class="cursor-pointer"
             @click="(e) => handleHitZone('headphone', e)"
           >
-            <title>Cek headphone DJ Juke-chan 🎧</title>
+            <title>Tap Juke-chan's headphones 🎧</title>
           </rect>
           <rect
             x="284"
@@ -1031,7 +1031,7 @@ function handleHitZone(zone: HitZone, ev: MouseEvent) {
             class="cursor-pointer"
             @click="(e) => handleHitZone('headphone', e)"
           >
-            <title>Cek headphone DJ Juke-chan 🎧</title>
+            <title>Tap Juke-chan's headphones 🎧</title>
           </rect>
 
           <!-- Cheek Pinch Hit-Zone -->
@@ -1044,7 +1044,7 @@ function handleHitZone(zone: HitZone, ev: MouseEvent) {
             class="cursor-pointer"
             @click="(e) => handleHitZone('cheek', e)"
           >
-            <title>Colek pipi Juke-chan ~</title>
+            <title>Pinch Juke-chan's cheek ~</title>
           </ellipse>
         </g>
       </g>

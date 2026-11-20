@@ -87,213 +87,222 @@ function handleVolumeClick(e: MouseEvent) {
 </script>
 
 <template>
-  <div class="persona-now-playing relative z-20 flex flex-col gap-2.5 select-none">
-    <!-- Top Angled Combat Ribbon (Track Name & Artist) -->
-    <div class="relative flex flex-col items-start gap-1">
-      <!-- Slanted Red Track Banner (Like Sinful Shell in Persona 5) -->
-      <div
-        class="relative max-w-full overflow-hidden bg-[#e60012] border-2 border-white px-4 py-1.5 flex items-center gap-3 transition-transform duration-200"
-        style="transform: skewX(-14deg) rotate(-1.5deg); box-shadow: 5px 5px 0px #000000;"
-      >
-        <!-- Icon -->
-        <span class="w-2.5 h-2.5 bg-white shrink-0 animate-pulse" style="transform: rotate(45deg);"></span>
-        
-        <div class="flex items-center gap-2 min-w-0" style="transform: skewX(14deg) rotate(1.5deg);">
-          <span class="text-xs sm:text-sm font-black italic tracking-wide text-white uppercase truncate max-w-[280px] sm:max-w-[360px]">
-            {{ track ? track.title : 'RADIO SILENCE // STANDBY' }}
-          </span>
+  <div class="zz-telemetry-deck relative z-20 bg-[#11141d] border-2 border-white/18 rounded-xl p-3.5 sm:p-4 flex flex-col gap-3 shadow-[5px_5px_0px_#000000] select-none">
+    <!-- Top Now Playing Track Row -->
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="relative w-12 h-12 rounded-lg overflow-hidden bg-[#090b10] border border-white/20 shrink-0">
+        <img
+          v-if="track?.thumbnail"
+          :src="track.thumbnail"
+          :alt="track.title"
+          class="w-full h-full object-cover"
+        />
+        <div v-else class="w-full h-full flex items-center justify-center text-[#6c748a]">
+          <UiIcon name="disc" :size="22" />
+        </div>
+        <span
+          v-if="isPlaying"
+          class="absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-[#d4ff00] border border-[#090b10] animate-pulse"
+        ></span>
+      </div>
+
+      <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+        <div class="flex items-center gap-2 min-w-0">
           <span
-            v-if="isPlaying"
-            class="px-1.5 py-0.2 rounded text-[9px] font-mono font-black bg-white text-[#e60012] uppercase tracking-wider shrink-0"
+            class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase tracking-wider shrink-0"
+            :class="isPlaying ? 'bg-[#ff3366] text-white' : 'bg-[#161a25] text-[#9ba3b8] border border-white/15'"
           >
-            ACTIVE
+            {{ isPlaying ? "ON AIR" : "STANDBY" }}
+          </span>
+          <h3 class="font-display text-sm sm:text-base font-bold text-white truncate" :title="track?.title">
+            {{ track ? track.title : "RADIO SILENCE // QUEUE A TRACK" }}
+          </h3>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs text-[#9ba3b8] truncate">
+          <span class="text-[#00f0ff] font-semibold truncate">{{ displayArtist }}</span>
+          <span v-if="track?.requestedBy" class="text-[10px] font-mono text-[#9ba3b8] shrink-0">
+            • REQ: {{ track.requestedBy }}
           </span>
         </div>
       </div>
 
-      <!-- Secondary Cyan Artist Banner (Like Satanael nameplate) -->
-      <div
-        class="relative bg-[#00e5ff] border-2 border-black px-3 py-0.5 flex items-center gap-2 ml-4 -mt-1"
-        style="transform: skewX(-14deg) rotate(-1.5deg); box-shadow: 4px 4px 0px #000000;"
-      >
-        <span class="text-[10px] sm:text-xs font-black tracking-wider text-black uppercase truncate max-w-[240px]" style="transform: skewX(14deg) rotate(1.5deg);">
-          ARTIST: {{ displayArtist }}
-        </span>
-        <span
-          v-if="track?.requestedBy"
-          class="text-[9px] font-bold text-black/80 font-mono"
-          style="transform: skewX(14deg) rotate(1.5deg);"
+      <!-- Silent Disco Headphone Toggle (Client) -->
+      <div v-if="!hideHeadphoneToggle" class="shrink-0">
+        <button
+          type="button"
+          class="h-8 px-2.5 rounded-lg border font-display text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+          :class="[
+            isTunedIn
+              ? 'bg-[#d4ff00] text-[#090b10] border-white shadow-[2px_2px_0px_#000]'
+              : allowRemoteAudio === false
+              ? 'bg-[#161a25] text-[#6c748a] border-white/10'
+              : 'bg-[#161a25] text-[#00f0ff] border-[#00f0ff]/40 hover:border-[#00f0ff]',
+          ]"
+          :title="isTunedIn ? 'Disconnect headphone stream' : 'Listen via personal headphones (Silent Disco)'"
+          @click="isTunedIn ? emit('tuneOut') : emit('tuneIn')"
         >
-          [REQ: {{ track.requestedBy }}]
+          <UiIcon name="headphones" :size="13" />
+          <span class="hidden sm:inline">{{ isTunedIn ? "TUNED IN" : "TUNE IN" }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Active Headphone Personal Controls (when Tuned In on desktop/stage) -->
+    <div
+      v-if="!hideHeadphoneToggle && isTunedIn"
+      class="flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg bg-[#090b10] border border-[#d4ff00]/35 text-xs"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-2 h-2 rounded-full bg-[#10b981] animate-pulse shrink-0"></span>
+        <span class="font-mono text-[10px] font-bold text-[#d4ff00] uppercase truncate">
+          HEADPHONE SYNC {{ driftMs ? `(${Math.abs(driftMs)}ms)` : "OK" }}
+        </span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          class="text-[#9ba3b8] hover:text-white cursor-pointer"
+          :title="isMuted ? 'Unmute personal' : 'Mute personal'"
+          @click="emit('toggleMute')"
+        >
+          <UiIcon :name="isMuted ? 'volume-x' : 'volume-2'" :size="13" />
+        </button>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          :value="isMuted ? 0 : personalVolume"
+          class="w-20 accent-[#d4ff00] cursor-pointer h-1.5"
+          @input="(e) => emit('setPersonalVolume', Number((e.target as HTMLInputElement).value))"
+        />
+        <span class="font-mono text-[10px] tabular-nums text-white w-8 text-right">
+          {{ isMuted ? "0%" : `${personalVolume}%` }}
         </span>
       </div>
     </div>
 
-    <!-- Main Persona 5 Party Status Battle Box (Black Slate with Hard Red/White Borders) -->
-    <div
-      class="relative bg-[#0b0b14] border-2 border-white p-3.5 sm:p-4 flex flex-col gap-3"
-      style="transform: skewX(-4deg); box-shadow: 6px 6px 0px #000000, 0 0 20px rgba(230,0,18,0.2);"
-    >
-      <!-- Gauge 1: HP (Track Playback Time) -->
-      <div class="flex flex-col gap-1">
-        <div class="flex items-center justify-between text-[11px] font-black font-mono">
-          <div class="flex items-center gap-1.5 text-white">
-            <span class="px-1 bg-[#10b981] text-black text-[9px] font-black rounded-xs">HP</span>
-            <span class="tracking-widest">AUDIO_PROGRESS</span>
-          </div>
-          <span class="text-emerald-400 font-bold tabular-nums">
-            {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
-          </span>
-        </div>
+    <!-- Audio Progress Telemetry Seeker -->
+    <div class="flex flex-col gap-1">
+      <div class="flex items-center justify-between text-[11px] font-mono">
+        <span class="text-[#9ba3b8] uppercase tracking-wider font-semibold">PLAYBACK</span>
+        <span class="text-[#d4ff00] font-bold tabular-nums">
+          {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
+        </span>
+      </div>
 
-        <!-- Segmented Angled Gauge Bar (Interactive Seeker) -->
+      <div
+        class="h-2.5 bg-[#090b10] border border-white/20 rounded-full overflow-hidden relative"
+        :class="isDjOrHost ? 'cursor-pointer hover:border-[#d4ff00]' : 'cursor-not-allowed'"
+        @click="handleProgressClick"
+      >
         <div
-          class="h-3.5 bg-black/80 border border-white/40 overflow-hidden relative"
-          :class="isDjOrHost ? 'cursor-pointer hover:border-emerald-400' : 'cursor-not-allowed'"
-          style="transform: skewX(-14deg);"
-          @click="handleProgressClick"
+          class="h-full bg-gradient-to-r from-[#d4ff00] to-[#00f0ff] transition-all duration-150 relative rounded-full"
+          :style="{ width: `${progressPercent}%` }"
+        ></div>
+      </div>
+    </div>
+
+    <!-- Master Volume + Optional Visualizer Slot -->
+    <div class="flex items-center gap-3">
+      <div class="flex-1 flex flex-col gap-1">
+        <div class="flex items-center justify-between text-[10px] font-mono">
+          <span class="text-[#9ba3b8] uppercase tracking-wider font-semibold">MASTER VOLUME</span>
+          <span class="text-[#00f0ff] font-bold tabular-nums">{{ volume }}%</span>
+        </div>
+        <div
+          class="h-2 bg-[#090b10] border border-white/15 rounded-full overflow-hidden"
+          :class="isDjOrHost ? 'cursor-pointer hover:border-[#00f0ff]' : ''"
+          :title="isDjOrHost ? 'Click to adjust Master Volume' : ''"
+          @click="handleVolumeClick"
         >
           <div
-            class="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 transition-all duration-150 relative"
-            :style="{ width: `${progressPercent}%` }"
-          >
-            <!-- Highlight Gloss Wedge -->
-            <div class="absolute inset-y-0 right-0 w-2 bg-white opacity-80 animate-pulse"></div>
-          </div>
+            class="h-full bg-[#00f0ff] transition-all duration-150 rounded-full"
+            :style="{ width: `${volume}%` }"
+          ></div>
         </div>
       </div>
+    </div>
 
-      <!-- Gauge 2: SP (Audio Master Volume & Vocal Level) -->
-      <div class="flex items-center justify-between gap-4">
-        <!-- SP Master Volume -->
-        <div class="flex-1 flex flex-col gap-1">
-          <div class="flex items-center justify-between text-[10px] font-black font-mono">
-            <div class="flex items-center gap-1.5 text-white">
-              <span class="px-1 bg-[#d946ef] text-white text-[9px] font-black rounded-xs">SP</span>
-              <span class="tracking-wider">MASTER_VOL</span>
-            </div>
-            <span class="text-fuchsia-400 font-bold tabular-nums">{{ volume }}%</span>
-          </div>
-          <div
-            class="h-2.5 bg-black/80 border border-white/30 overflow-hidden"
-            :class="isDjOrHost ? 'cursor-pointer hover:border-fuchsia-400' : ''"
-            style="transform: skewX(-14deg);"
-            :title="isDjOrHost ? 'Klik untuk atur Master Volume' : ''"
-            @click="handleVolumeClick"
-          >
-            <div class="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-150" :style="{ width: `${volume}%` }"></div>
-          </div>
-        </div>
+    <slot name="visualizer" />
 
-        <!-- Silent Disco Headphone Pill Toggle (Client) -->
-        <div v-if="!hideHeadphoneToggle" class="shrink-0 flex items-center gap-1.5">
-          <button
-            type="button"
-            class="h-7 px-2.5 border-2 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
-            :class="[
-              isTunedIn
-                ? 'bg-[#10b981] text-black border-white shadow-[2px_2px_0px_#000]'
-                : 'bg-white/10 text-white border-white/40 hover:bg-white/20',
-            ]"
-            style="transform: skewX(-10deg);"
-            @click="isTunedIn ? emit('tuneOut') : emit('tuneIn')"
-          >
-            <UiIcon name="headphones" :size="11" />
-            <span>{{ isTunedIn ? 'TUNED IN' : 'HEADPHONE' }}</span>
-          </button>
-        </div>
+    <!-- Transport Controls Row -->
+    <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <!-- Play / Pause -->
+        <button
+          type="button"
+          class="h-8 px-3 rounded-lg border font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
+          :class="[
+            isPlaying
+              ? 'bg-[#ff3366] text-white border-white'
+              : 'bg-[#d4ff00] text-[#090b10] border-white',
+          ]"
+          :title="isDjOrHost ? (isPlaying ? 'Pause' : 'Play') : 'Only the DJ or Host can control playback'"
+          :aria-label="isPlaying ? 'Pause playback' : 'Start playback'"
+          @click="emit('togglePlay')"
+        >
+          <UiIcon :name="isPlaying ? 'pause' : 'play'" :size="13" />
+          <span>{{ isPlaying ? "PAUSE" : "PLAY" }}</span>
+        </button>
+
+        <!-- Skip -->
+        <button
+          v-if="isDjOrHost"
+          type="button"
+          class="h-8 px-2.5 bg-[#161a25] hover:bg-[#1e2433] border border-white/25 hover:border-white text-white rounded-lg font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
+          title="Skip track (DJ/Host)"
+          aria-label="Skip to next track"
+          @click="emit('skip')"
+        >
+          <UiIcon name="skip-forward" :size="12" />
+          <span>SKIP</span>
+        </button>
+
+        <!-- Vocal Cut -->
+        <button
+          type="button"
+          class="h-8 px-2.5 rounded-lg border font-display text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
+          :class="[
+            karaokeEnabled
+              ? 'bg-[#ff3366] text-white border-white'
+              : 'bg-[#161a25] text-[#9ba3b8] border-white/20 hover:text-white hover:border-white/40',
+          ]"
+          title="Karaoke Mode (Vocal Reducer)"
+          aria-label="Toggle karaoke vocal cut"
+          @click="emit('toggleKaraoke')"
+        >
+          <UiIcon name="mic" :size="12" />
+          <span class="hidden sm:inline">VOCAL</span>
+        </button>
       </div>
 
-      <!-- Optional Host Audio Spectrum Visualizer Slot -->
-      <slot name="visualizer" />
+      <div class="flex items-center gap-1.5">
+        <button
+          type="button"
+          class="h-8 px-2.5 bg-[#161a25] hover:border-[#00f0ff] border border-white/20 text-white rounded-lg font-display font-bold text-xs uppercase flex items-center gap-1 cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
+          title="Open Track Lyrics"
+          aria-label="Open Track Lyrics"
+          @click="emit('openLyrics')"
+        >
+          <UiIcon name="music" :size="12" />
+          <span class="hidden sm:inline">LYRICS</span>
+        </button>
 
-      <!-- Bottom Combat Controls Row -->
-      <div class="flex items-center justify-between gap-2 pt-1 border-t border-white/15">
-        <!-- Play / Pause / Skip Combat Buttons -->
-        <div class="flex items-center gap-2">
-          <!-- Play / Pause -->
-          <button
-            type="button"
-            class="h-8 px-3 border-2 border-white font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition-transform cursor-pointer active:scale-90"
-            :class="[
-              isPlaying
-                ? 'bg-[#e60012] text-white shadow-[3px_3px_0px_#000]'
-                : 'bg-[#10b981] text-black shadow-[3px_3px_0px_#000]',
-            ]"
-            style="transform: skewX(-12deg);"
-            :title="isDjOrHost ? (isPlaying ? 'Pause' : 'Play') : 'Hanya DJ/Host yang dapat memutar musik'"
-            :aria-label="isPlaying ? 'Pause playback' : 'Start playback'"
-            @click="emit('togglePlay')"
-          >
-            <UiIcon :name="isPlaying ? 'pause' : 'play'" :size="13" />
-            <span>{{ isPlaying ? 'PAUSE' : 'PLAY' }}</span>
-          </button>
-
-          <!-- Skip -->
-          <button
-            v-if="isDjOrHost"
-            type="button"
-            class="h-8 px-2.5 bg-black border-2 border-white text-white font-black text-xs uppercase tracking-wider flex items-center gap-1 transition-transform cursor-pointer hover:bg-white/10 active:scale-90 shadow-[3px_3px_0px_#000]"
-            style="transform: skewX(-12deg);"
-            title="Lewati lagu (DJ/Host)"
-            aria-label="Skip to next track"
-            @click="emit('skip')"
-          >
-            <UiIcon name="skip-forward" :size="12" />
-            <span>SKIP</span>
-          </button>
-
-          <!-- Karaoke Cut -->
-          <button
-            type="button"
-            class="h-8 px-2.5 border-2 text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-transform cursor-pointer active:scale-90"
-            :class="[
-              karaokeEnabled
-                ? 'bg-pink-600 text-white border-white shadow-[3px_3px_0px_#000]'
-                : 'bg-black text-slate-300 border-white/40 hover:text-white hover:border-white shadow-[3px_3px_0px_#000]',
-            ]"
-            style="transform: skewX(-12deg);"
-            title="Mode Karaoke (Vocal Reducer)"
-            aria-label="Toggle karaoke vocal cut"
-            @click="emit('toggleKaraoke')"
-          >
-            <UiIcon name="mic" :size="12" />
-            <span class="hidden sm:inline">VOCAL</span>
-          </button>
-        </div>
-
-        <!-- Lyrics & Favorite -->
-        <div class="flex items-center gap-2">
-          <!-- Lyrics View shortcut -->
-          <button
-            type="button"
-            class="h-8 px-2.5 bg-black border-2 border-white/50 hover:border-white text-white font-black text-xs uppercase flex items-center gap-1 cursor-pointer active:scale-90 shadow-[3px_3px_0px_#000]"
-            style="transform: skewX(-12deg);"
-            title="Buka Lirik Lagu"
-            aria-label="Buka lirik lagu"
-            @click="emit('openLyrics')"
-          >
-            <UiIcon name="music" :size="12" />
-            <span class="hidden sm:inline">LYRICS</span>
-          </button>
-
-          <!-- Favorite -->
-          <button
-            type="button"
-            class="h-8 w-8 border-2 flex items-center justify-center transition-transform cursor-pointer active:scale-90"
-            :class="[
-              isFavorite
-                ? 'bg-amber-400 text-black border-white shadow-[3px_3px_0px_#000]'
-                : 'bg-black text-white border-white/50 hover:border-white shadow-[3px_3px_0px_#000]',
-            ]"
-            style="transform: skewX(-12deg);"
-            :title="isFavorite ? 'Hapus dari Favorit' : 'Tambah ke Favorit'"
-            :aria-label="isFavorite ? 'Hapus dari Favorit' : 'Tambah ke Favorit'"
-            @click="emit('toggleFavorite')"
-          >
-            <UiIcon :name="isFavorite ? 'star-filled' : 'star'" :size="13" />
-          </button>
-        </div>
+        <button
+          type="button"
+          class="h-8 w-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
+          :class="[
+            isFavorite
+              ? 'bg-[#ffb800] text-[#090b10] border-white'
+              : 'bg-[#161a25] text-[#9ba3b8] border-white/20 hover:text-[#ffb800] hover:border-[#ffb800]/50',
+          ]"
+          :title="isFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
+          :aria-label="isFavorite ? 'Remove from Favorites' : 'Add to Favorites'"
+          @click="emit('toggleFavorite')"
+        >
+          <UiIcon :name="isFavorite ? 'star-filled' : 'star'" :size="13" />
+        </button>
       </div>
     </div>
   </div>

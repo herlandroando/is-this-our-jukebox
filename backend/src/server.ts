@@ -55,7 +55,7 @@ app.post("/api/auth/youtube/start-login", async (c) => {
     const res = await startYouTubeLogin();
     return c.json(res);
   } catch (err: any) {
-    return c.json({ success: false, message: err?.message || "Gagal memulai login YouTube" }, 500);
+    return c.json({ success: false, message: err?.message || "Failed to start YouTube login" }, 500);
   }
 });
 
@@ -82,7 +82,7 @@ app.post("/api/trivia/presets", async (c) => {
   try {
     const body = (await c.req.json()) as any;
     if (!body || !body.name) {
-      return c.json({ error: "Nama kategori wajib diisi" }, 400);
+      return c.json({ error: "Category name is required" }, 400);
     }
     const id = body.id || `preset-${Date.now()}`;
     triviaGameManager.savePreset({
@@ -91,7 +91,7 @@ app.post("/api/trivia/presets", async (c) => {
     });
     return c.json({ success: true, id });
   } catch (err: any) {
-    return c.json({ error: err?.message || "Gagal menyimpan preset" }, 500);
+    return c.json({ error: err?.message || "Failed to save preset" }, 500);
   }
 });
 
@@ -145,7 +145,7 @@ app.post("/api/lyricbomb/validate", async (c) => {
   try {
     const body = (await c.req.json()) as any;
     if (!body || !body.videoId || !body.title) {
-      return c.json({ valid: false, reason: "Data lagu tidak lengkap" }, 400);
+      return c.json({ valid: false, reason: "Incomplete track data" }, 400);
     }
     const result = await prepareLyricBombSong({
       videoId: body.videoId,
@@ -156,7 +156,7 @@ app.post("/api/lyricbomb/validate", async (c) => {
     });
     return c.json(result);
   } catch (err: any) {
-    return c.json({ valid: false, reason: err?.message || "Gagal memvalidasi lagu" }, 500);
+    return c.json({ valid: false, reason: err?.message || "Failed to validate song" }, 500);
   }
 });
 
@@ -218,6 +218,16 @@ app.get("/api/tracks/top", (c) => {
   const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") || 30)));
   const topTracks = jukeboxDb.getTopTracks(limit);
   return c.json(topTracks);
+});
+
+// --- Chat & Activity Log History API ---
+app.get("/api/chat/history", (c) => {
+  const beforeId = c.req.query("before") ? Number(c.req.query("before")) : undefined;
+  const limit = c.req.query("limit") ? Number(c.req.query("limit")) : 30;
+  const category = c.req.query("category") || "all";
+
+  const history = jukeboxDb.getChatHistory({ beforeId, limit, category });
+  return c.json(history);
 });
 
 app.get("/api/tracks/recent", (c) => {
@@ -371,9 +381,27 @@ app.post("/api/rhythm/score", async (c) => {
       isNewRecord,
     });
 
+    wsHub.logActivity({
+      category: "game",
+      type: "rhythm_score",
+      text: `🎸 ${saved.nickname} scored ${saved.score.toLocaleString()} (${saved.grade}, ${saved.accuracy.toFixed(1)}%) on "${saved.trackTitle}"!${isNewRecord ? " 👑 New Record!" : ""}`,
+      metadata: {
+        score: saved.score,
+        grade: saved.grade,
+        accuracy: saved.accuracy,
+        trackTitle: saved.trackTitle,
+        trackArtist: saved.trackArtist,
+        isNewRecord,
+      },
+      sender: {
+        clientId: saved.clientId,
+        nickname: saved.nickname,
+      },
+    });
+
     if (isNewRecord && body.score > 1000) {
       queueStore.toast(
-        `👑 ${saved.nickname} mencetak rekor baru #${saved.grade} (${saved.score.toLocaleString()}) di ${saved.trackTitle}!`,
+        `👑 ${saved.nickname} set a new #${saved.grade} record (${saved.score.toLocaleString()}) on ${saved.trackTitle}!`,
         "success"
       );
     }
@@ -390,6 +418,16 @@ app.post("/api/rhythm/score", async (c) => {
  * Streams audio directly into HTML5 <audio> tags with Range header support,
  * completely bypassing YouTube iframe embed restrictions!
  */
+app.get("/api/stream", (c) => {
+  const id = c.req.query("id");
+  const p = c.req.query("p") || c.req.query("provider") || "yt";
+  const permalink = c.req.query("permalink");
+  if (!id) return c.text("Missing id parameter", 400);
+  let target = `/api/stream/${encodeURIComponent(id)}?p=${encodeURIComponent(p)}`;
+  if (permalink) target += `&permalink=${encodeURIComponent(permalink)}`;
+  return c.redirect(target, 302);
+});
+
 app.get("/api/stream/:id", async (c) => {
   if (c.req.raw.signal.aborted) {
     return new Response(null, { status: 499 });

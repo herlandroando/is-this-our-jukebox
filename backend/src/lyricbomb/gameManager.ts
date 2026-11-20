@@ -147,7 +147,7 @@ class LyricBombGameManager {
 
   public setStartingDuration(durationSec: number): { success: boolean; duration?: number; error?: string } {
     if (this.state.status !== "lobby") {
-      return { success: false, error: "Durasi bom hanya dapat diatur saat berada di lobby." };
+      return { success: false, error: "Bomb timer can only be adjusted while in the lobby." };
     }
     const clamped = Math.max(10, Math.min(40, Math.round(durationSec)));
     this.configuredStartingDuration = clamped;
@@ -195,7 +195,7 @@ class LyricBombGameManager {
         }
       }
 
-      return { success: false, error: "Game sedang berlangsung atau belum dibuka." };
+      return { success: false, error: "The game is already in progress or hasn't opened yet." };
     }
 
     // If host clicks join while in spectator mode, toggle host playing on
@@ -294,14 +294,14 @@ class LyricBombGameManager {
 
   public startGame(): { success: boolean; error?: string } {
     if (this.state.status !== "lobby") {
-      return { success: false, error: "Game belum dalam mode lobby." };
+      return { success: false, error: "Game is not in lobby mode." };
     }
 
     const playerList = Object.values(this.state.players);
     if (playerList.length < 1) {
       return {
         success: false,
-        error: "Minimal 1 pemain aktif diperlukan (aktifkan 'Host Ikut Main' atau tunggu pemain bergabung).",
+        error: "At least 1 active player is required (turn on 'Host Joins In' or wait for players to join).",
       };
     }
 
@@ -320,7 +320,7 @@ class LyricBombGameManager {
 
   public rematchGame(): { success: boolean; error?: string } {
     if (this.state.status === "idle") {
-      return { success: false, error: "Belum ada sesi game." };
+      return { success: false, error: "No game session is active yet." };
     }
 
     this.cleanupTimers();
@@ -421,8 +421,8 @@ class LyricBombGameManager {
         duration: item.duration || 210,
         thumbnail: item.thumbnail || "",
         playCount: 1,
-        badge: "🎧 Sesi Aktif",
-        category: "Baru Diputar",
+        badge: "🎧 Active Session",
+        category: "Recently Played",
       });
     }
 
@@ -441,8 +441,8 @@ class LyricBombGameManager {
         duration: item.duration || 210,
         thumbnail: item.thumbnail || "",
         playCount: count,
-        badge: count > 1 ? `🔥 ${count}x Diputar` : "🎵 Office Playlist",
-        category: count >= 2 ? "Sering Diputar" : "Baru Diputar",
+        badge: count > 1 ? `🔥 Played ${count}x` : "🎵 Room Playlist",
+        category: count >= 2 ? "Most Played" : "Recently Played",
       });
     }
 
@@ -460,8 +460,8 @@ class LyricBombGameManager {
         duration: item.duration || 210,
         thumbnail: item.thumbnail || "",
         playCount: 1,
-        badge: "⏱️ Baru Diputar",
-        category: "Baru Diputar",
+        badge: "⏱️ Recently Played",
+        category: "Recently Played",
       });
     }
 
@@ -470,14 +470,14 @@ class LyricBombGameManager {
 
   public async pickRandomSong(requesterId: string): Promise<{ success: boolean; error?: string }> {
     if (this.state.status !== "picking_song") {
-      return { success: false, error: "Bukan saatnya memilih lagu." };
+      return { success: false, error: "Not in song selection phase right now." };
     }
     const isAuthorized =
       !this.state.pickerPlayerId ||
       this.state.pickerPlayerId === requesterId ||
       this.state.hostClientId === requesterId;
     if (!isAuthorized) {
-      return { success: false, error: "Bukan giliranmu memilih lagu." };
+      return { success: false, error: "It's not your turn to pick a song." };
     }
 
     // 1. Try Office Playlist (songs played in this player) first!
@@ -505,7 +505,7 @@ class LyricBombGameManager {
     // 2. Fallback if office history is empty or none of the sampled office tracks had synced lyrics
     const presets = getVerifiedLyricBombPresets();
     if (presets.length === 0) {
-      return { success: false, error: "Daftar lagu kosong." };
+      return { success: false, error: "Song list is empty." };
     }
 
     const unplayed = presets.filter((p) => !this.playedVideoIds.has(p.videoId));
@@ -537,14 +537,14 @@ class LyricBombGameManager {
     songParams: { videoId: string; title: string; artist: string; duration: number; albumArt?: string }
   ): Promise<{ success: boolean; error?: string }> {
     if (this.state.status !== "picking_song") {
-      return { success: false, error: "Bukan saatnya memilih lagu." };
+      return { success: false, error: "Not in song selection phase right now." };
     }
     const isAuthorized =
       !this.state.pickerPlayerId ||
       this.state.pickerPlayerId === pickerId ||
       this.state.hostClientId === pickerId;
     if (!isAuthorized) {
-      return { success: false, error: "Bukan giliranmu memilih lagu." };
+      return { success: false, error: "It's not your turn to pick a song." };
     }
 
     this.cleanupTimers();
@@ -735,20 +735,20 @@ class LyricBombGameManager {
     chipId: string
   ): { success: boolean; completed?: boolean; penaltySec?: number; error?: string } {
     if (this.state.status !== "defusing") {
-      return { success: false, error: "Bukan saatnya menyusun kata." };
+      return { success: false, error: "Not accepting words right now." };
     }
     if (this.state.activePlayerId !== playerId) {
-      return { success: false, error: "Bukan giliranmu memegang bom!" };
+      return { success: false, error: "It's not your turn to hold the bomb!" };
     }
 
     const segment = this.state.currentSong?.segments[this.state.currentSegmentIndex];
-    if (!segment) return { success: false, error: "Segmen tidak ditemukan." };
+    if (!segment) return { success: false, error: "Segment not found." };
 
     const chip = segment.scrambledChips.find((c) => c.id === chipId);
-    if (!chip) return { success: false, error: "Chip tidak valid." };
+    if (!chip) return { success: false, error: "Invalid word chip." };
 
     if (this.state.selectedWordIds.includes(chipId)) {
-      return { success: false, error: "Kata ini sudah dipilih." };
+      return { success: false, error: "This word has already been selected." };
     }
 
     const expectedIndex = this.state.selectedWordIds.length;
@@ -788,7 +788,7 @@ class LyricBombGameManager {
       return {
         success: false,
         penaltySec: WRONG_TAP_PENALTY_SEC,
-        error: `Urutan kata salah! (-${WRONG_TAP_PENALTY_SEC} detik)`,
+        error: `Wrong word order! (-${WRONG_TAP_PENALTY_SEC}s)`,
       };
     }
 
@@ -813,22 +813,22 @@ class LyricBombGameManager {
 
   public useHint(playerId: string): { success: boolean; completed?: boolean; chipId?: string; error?: string } {
     if (this.state.status !== "defusing") {
-      return { success: false, error: "Bukan saatnya menyusun kata." };
+      return { success: false, error: "Not accepting words right now." };
     }
     if (this.state.activePlayerId !== playerId) {
-      return { success: false, error: "Bukan giliranmu memegang bom!" };
+      return { success: false, error: "It's not your turn to hold the bomb!" };
     }
     if (this.state.currentBombTimeLeft <= HINT_COST_SEC) {
-      return { success: false, error: `Waktu bom terlalu kritis untuk Hint (butuh >${HINT_COST_SEC}d)!` };
+      return { success: false, error: `Bomb timer is too low for a hint (need >${HINT_COST_SEC}s)!` };
     }
 
     const segment = this.state.currentSong?.segments[this.state.currentSegmentIndex];
-    if (!segment) return { success: false, error: "Segmen tidak ditemukan." };
+    if (!segment) return { success: false, error: "Segment not found." };
 
     const expectedIndex = this.state.selectedWordIds.length;
     const expectedWord = segment.words[expectedIndex];
     if (expectedWord === undefined) {
-      return { success: false, error: "Semua kata sudah terjawab." };
+      return { success: false, error: "All words have already been answered." };
     }
 
     // Find matching unselected chip (exact index first, then normalized text match for duplicates)
@@ -843,7 +843,7 @@ class LyricBombGameManager {
       );
     }
     if (!targetChip) {
-      return { success: false, error: "Chip hint tidak ditemukan." };
+      return { success: false, error: "Hint chip not found." };
     }
 
     this.state.currentBombTimeLeft = Math.max(1, this.state.currentBombTimeLeft - HINT_COST_SEC);
@@ -886,7 +886,7 @@ class LyricBombGameManager {
       this.state.status !== "line_success" &&
       this.state.status !== "song_loading"
     ) {
-      return { success: false, error: "Tidak ada pemutaran lagu aktif untuk dilaporkan." };
+      return { success: false, error: "There is no active track playing to report." };
     }
 
     if (!this.state.audioIssueReports) {
@@ -894,7 +894,7 @@ class LyricBombGameManager {
     }
 
     const displayName =
-      nickname?.trim() || this.state.players[playerId]?.nickname || "Pemain";
+      nickname?.trim() || this.state.players[playerId]?.nickname || "Player";
 
     const existing = this.state.audioIssueReports.find((r) => r.playerId === playerId);
     if (existing) {
@@ -914,7 +914,7 @@ class LyricBombGameManager {
     });
 
     queueStore.toast(
-      `🔇 ${displayName} melaporkan musik tidak terdengar! Host bisa tekan tombol Skip Lagu.`,
+      `🔇 ${displayName} reported no music audio! The Host can press Skip Song.`,
       "warning"
     );
 
@@ -932,7 +932,7 @@ class LyricBombGameManager {
   ): { success: boolean; error?: string } {
     const isAuthorized = isAdmin || requesterId === this.state.hostClientId;
     if (!isAuthorized) {
-      return { success: false, error: "Hanya Host yang dapat melewati (skip) lagu!" };
+      return { success: false, error: "Only the Host can skip the current song!" };
     }
 
     if (
@@ -941,10 +941,10 @@ class LyricBombGameManager {
       this.state.status !== "line_success" &&
       this.state.status !== "song_loading"
     ) {
-      return { success: false, error: "Tidak ada lagu aktif yang sedang berjalan." };
+      return { success: false, error: "There is no active song running right now." };
     }
 
-    const skippedTitle = this.state.currentSong?.title || "Lagu";
+    const skippedTitle = this.state.currentSong?.title || "Song";
     this.cleanupTimers();
     this.state.currentSong = null;
     this.state.currentSegmentIndex = 0;
@@ -968,7 +968,7 @@ class LyricBombGameManager {
       null;
 
     queueStore.toast(
-      `⏭️ Host melewati "${skippedTitle}" karena kendala musik. Silakan pilih lagu lain!`,
+      `⏭️ Host skipped "${skippedTitle}" due to an audio issue. Please pick another song!`,
       "info"
     );
 

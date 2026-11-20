@@ -12,17 +12,22 @@ import TriviaModal from "../components/trivia/TriviaModal.vue";
 import TriviaInvitationBanner from "../components/trivia/TriviaInvitationBanner.vue";
 import LyricBombModal from "../components/lyricbomb/LyricBombModal.vue";
 import LyricBombInvitationBanner from "../components/lyricbomb/LyricBombInvitationBanner.vue";
+import BeatSprinterModal from "../components/beatsprinter/BeatSprinterModal.vue";
+import BeatSprinterInvitationBanner from "../components/beatsprinter/BeatSprinterInvitationBanner.vue";
 import PersonaGameHubModal from "../components/persona/PersonaGameHubModal.vue";
+import UiIcon from "../components/UiIcon.vue";
 import { SHOW_OSU_MODE } from "../shared/config.ts";
 import { usePlaybackProgress } from "../shared/usePlaybackProgress.ts";
 import { useHeadphoneAudio } from "../shared/useHeadphoneAudio.ts";
 import { useFavorites } from "../shared/useFavorites.ts";
 import { useJukeChanMood } from "../shared/useJukeChanMood.ts";
 import { setPlaybackSync } from "../shared/jukechan/beatDriver.ts";
+import { useIsDesktop } from "../shared/useResponsive.ts";
 import type { TriviaGameSettings } from "../shared/types.ts";
 
-type ClientTab = "queue" | "catalog" | "lyrics";
+export type ClientTab = "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat";
 const activeTab = ref<ClientTab>("queue");
+const isDesktop = useIsDesktop();
 
 const isPasscodeModalOpen = ref(false);
 const isRhythmModalOpen = ref(false);
@@ -31,11 +36,35 @@ const isTriviaHostSetupOpen = ref(false);
 const isTriviaModalOpen = ref(false);
 const isTriviaCreating = ref(false);
 const isLyricBombModalOpen = ref(false);
+const isBeatSprinterModalOpen = ref(false);
 const isGameHubOpen = ref(false);
 const prefillSearchQuery = ref("");
 
 const triviaState = computed(() => jukeboxClient.triviaState.value);
 const lbState = computed(() => jukeboxClient.lyricBombState.value);
+const bsState = computed(() => jukeboxClient.beatSprinterState.value);
+
+watch(bsState, (bss) => {
+  if (bss && bss.status !== "idle" && currentClientId.value && bss.players[currentClientId.value]) {
+    isBeatSprinterModalOpen.value = true;
+  } else if (!bss || bss.status === "idle") {
+    isBeatSprinterModalOpen.value = false;
+  }
+});
+
+function onOpenBeatSprinterModal() {
+  if (bsState.value && bsState.value.status !== "idle") {
+    if (bsState.value.status === "lobby" && currentClientId.value && !bsState.value.players[currentClientId.value]) {
+      jukeboxClient.joinBeatSprinter();
+    }
+    isBeatSprinterModalOpen.value = true;
+  } else if (isDjOrHost.value) {
+    jukeboxClient.createBeatSprinter();
+    isBeatSprinterModalOpen.value = true;
+  } else {
+    jukeboxClient.addToast("No Beat Sprinter match has been opened by the Host/DJ yet.", "info");
+  }
+}
 
 watch(lbState, (lbs) => {
   if (lbs && lbs.status !== "idle" && currentClientId.value && lbs.players[currentClientId.value]) {
@@ -55,7 +84,7 @@ function onOpenLyricBombModal() {
     jukeboxClient.createLyricBomb();
     isLyricBombModalOpen.value = true;
   } else {
-    jukeboxClient.addToast("Belum ada game Lyric Bomb yang dibuka oleh Host/DJ 💣", "info");
+    jukeboxClient.addToast("No Lyric Bomb match has been opened by the Host/DJ yet.", "info");
   }
 }
 
@@ -69,7 +98,6 @@ watch(triviaState, (ts) => {
   }
 });
 
-// Tutup loading jika ada error toast dari backend
 watch(
   () => jukeboxClient.toasts.value.length,
   () => {
@@ -82,7 +110,6 @@ watch(
 
 function onOpenTriviaModal() {
   if (triviaState.value && triviaState.value.status !== "idle") {
-    // Jika belum gabung ke lobby yang sedang ada, gabung otomatis
     if (triviaState.value.status === "lobby" && currentClientId.value && !triviaState.value.players[currentClientId.value]) {
       jukeboxClient.joinTriviaLobby();
     }
@@ -90,7 +117,7 @@ function onOpenTriviaModal() {
   } else if (isDjOrHost.value) {
     isTriviaHostSetupOpen.value = true;
   } else {
-    jukeboxClient.addToast("Belum ada game Tebak Lagu yang dibuka oleh Host/DJ 🎧", "info");
+    jukeboxClient.addToast("No Guess the Song trivia match has been opened by the Host/DJ yet.", "info");
   }
 }
 
@@ -128,7 +155,6 @@ const isDjOrHost = computed(
 const volume = computed(() => state.value?.volume ?? 80);
 const allowRemoteAudio = computed(() => state.value?.allowRemoteAudio ?? true);
 
-// Personal Headphone Streaming Engine ("Silent Disco")
 const {
   isTunedIn,
   isMuted,
@@ -230,6 +256,7 @@ bindModalToStack(isRhythmModalOpen, "client-rhythm");
 bindModalToStack(isTriviaHostSetupOpen, "client-trivia-setup");
 bindModalToStack(isTriviaModalOpen, "client-trivia");
 bindModalToStack(isLyricBombModalOpen, "client-lyricbomb");
+bindModalToStack(isBeatSprinterModalOpen, "client-beatsprinter");
 
 function handleGlobalKeydown(e: KeyboardEvent) {
   const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
@@ -237,20 +264,33 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   if (e.key === "1") activeTab.value = "queue";
   else if (e.key === "2") activeTab.value = "catalog";
   else if (e.key === "3") activeTab.value = "lyrics";
+  else if (e.key === "4") activeTab.value = "games";
+  else if (e.key === "5") activeTab.value = "chat";
+  else if (e.key === "0") activeTab.value = activeTab.value === "none" ? "queue" : "none";
 }
 
 let unregisterSearch: (() => void) | null = null;
+let unsubscribeChatNotice: (() => void) | null = null;
 
 onMounted(() => {
   startIdleLoop();
   jukeboxClient.connect();
   window.addEventListener("keydown", handleGlobalKeydown);
 
+  unsubscribeChatNotice = jukeboxClient.onChat((msg) => {
+    if (msg.category === "chat" && activeTab.value !== "chat") {
+      const myId = jukeboxClient.clientId.value || (typeof localStorage !== "undefined" ? localStorage.getItem("jukebox_client_id") : "");
+      if (!myId || msg.clientId !== myId) {
+        jukeboxClient.unreadChatCount.value++;
+      }
+    }
+  });
+
   unregisterSearch = registerSearchFocus(() => {
     activeTab.value = "catalog";
     nextTick(() => {
       const searchInput = document.querySelector<HTMLInputElement>(
-        '.search-input, input[type="text"][placeholder*="Search"], input[type="text"][placeholder*="Cari"]'
+        '.search-input, input[type="text"][placeholder*="Search"]'
       );
       if (searchInput) {
         searchInput.focus();
@@ -263,6 +303,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopIdleLoop();
   window.removeEventListener("keydown", handleGlobalKeydown);
+  if (unsubscribeChatNotice) {
+    unsubscribeChatNotice();
+    unsubscribeChatNotice = null;
+  }
   if (unregisterSearch) {
     unregisterSearch();
     unregisterSearch = null;
@@ -294,7 +338,6 @@ function onRemoveTrack(queueId: string) {
   jukeboxClient.send({ type: "removeTrack", queueId });
 }
 
-// DJ Playback Controls
 function togglePlay() {
   if (isPlaying.value) {
     jukeboxClient.send({ type: "pause" });
@@ -326,7 +369,7 @@ function setKaraokeLevel(level: number) {
 }
 
 function onLockedSeekBarClick() {
-  jukeboxClient.addToast("🎧 Unlock DJ role with passcode to scrub audio!", "info");
+  jukeboxClient.addToast("Unlock DJ role with passcode to scrub audio!", "info");
   isPasscodeModalOpen.value = true;
 }
 
@@ -341,9 +384,9 @@ function onClaimRole(passcode: string) {
 </script>
 
 <template>
-  <div class="client-container min-h-[100dvh] lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden max-w-[1400px] mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 sm:py-3.5 text-slate-100 flex flex-col">
-    <!-- Desktop Studio Workspace (>= 1024px) -->
-    <div class="hidden lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:h-full lg:overflow-hidden">
+  <div class="client-container min-h-[100dvh] lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3 text-[#f4f6fb] flex flex-col">
+    <!-- Desktop Broadcast Console (>= 1024px) -->
+    <div v-if="isDesktop" class="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
       <ClientDesktopLayout
         class="flex-1 min-h-0 h-full"
         :activeTab="activeTab"
@@ -395,12 +438,13 @@ function onClaimRole(passcode: string) {
         @openLeaderboardModal="isLeaderboardModalOpen = true"
         @openTriviaModal="onOpenTriviaModal"
         @openLyricBombModal="onOpenLyricBombModal"
+        @openBeatSprinterModal="onOpenBeatSprinterModal"
         @openGameHub="isGameHubOpen = true"
       />
     </div>
 
-    <!-- Mobile Touch-First Flow (< 1024px) -->
-    <div class="block lg:hidden">
+    <!-- Mobile App-Native Tabbed Flow (< 1024px) -->
+    <div v-else class="flex flex-col flex-1 min-h-0">
       <ClientMobileLayout
         :activeTab="activeTab"
         :status="status"
@@ -426,6 +470,8 @@ function onClaimRole(passcode: string) {
         :queue="queue"
         :currentClientId="currentClientId"
         :prefillSearchQuery="prefillSearchQuery"
+        :triviaState="triviaState"
+        :showOsuMode="SHOW_OSU_MODE"
         @selectTab="activeTab = $event"
         @openPasscodeModal="isPasscodeModalOpen = true"
         @updateNickname="onUpdateNickname"
@@ -449,11 +495,12 @@ function onClaimRole(passcode: string) {
         @openLeaderboardModal="isLeaderboardModalOpen = true"
         @openTriviaModal="onOpenTriviaModal"
         @openLyricBombModal="onOpenLyricBombModal"
+        @openBeatSprinterModal="onOpenBeatSprinterModal"
         @openGameHub="isGameHubOpen = true"
       />
     </div>
 
-    <!-- Persona 5 Katalog Game (Game Hub) Modal -->
+    <!-- Arcade Game Hub Modal -->
     <PersonaGameHubModal
       :isOpen="isGameHubOpen"
       :isDjOrHost="isDjOrHost"
@@ -462,15 +509,15 @@ function onClaimRole(passcode: string) {
       @close="isGameHubOpen = false"
       @openTrivia="onOpenTriviaModal"
       @openLyricBomb="onOpenLyricBombModal"
+      @openBeatSprinter="onOpenBeatSprinterModal"
       @openRhythm="isRhythmModalOpen = true"
       @openLeaderboard="isLeaderboardModalOpen = true"
     />
 
-    <!-- Floating Trivia Invitation Banner -->
+    <!-- Floating Game Invitation Banners -->
     <TriviaInvitationBanner @join="onOpenTriviaModal" />
-
-    <!-- Floating Lyric Bomb Invitation Banner -->
     <LyricBombInvitationBanner @join="onOpenLyricBombModal" />
+    <BeatSprinterInvitationBanner @join="onOpenBeatSprinterModal" />
 
     <!-- Trivia Host Setup Modal -->
     <TriviaHostSetupModal
@@ -485,13 +532,20 @@ function onClaimRole(passcode: string) {
       @close="isTriviaModalOpen = false"
     />
 
+    <!-- Beat Sprinter Main Game Modal -->
+    <BeatSprinterModal
+      :isOpen="isBeatSprinterModalOpen"
+      :isDjOrHost="isDjOrHost"
+      @close="isBeatSprinterModalOpen = false"
+    />
+
     <!-- Lyric Bomb Main Game Modal -->
     <LyricBombModal
       :isOpen="isLyricBombModalOpen"
       @close="isLyricBombModalOpen = false"
     />
 
-    <!-- Full-Screen Loading Overlay saat Menyiapkan Room Tebak Lagu -->
+    <!-- Full-Screen Loading Overlay while preparing Guess the Song -->
     <Transition
       enter-active-class="transition duration-300 ease-out"
       enter-from-class="opacity-0 scale-95"
@@ -502,30 +556,25 @@ function onClaimRole(passcode: string) {
     >
       <div
         v-if="isTriviaCreating"
-        class="fixed inset-0 z-[100] flex flex-col items-center justify-center p-4 sm:p-6 bg-obsidian-950/90 backdrop-blur-2xl select-none"
+        class="fixed inset-0 z-[100] flex flex-col items-center justify-center p-4 sm:p-6 bg-[#090b10]/90 backdrop-blur-xl select-none"
       >
-        <div class="glass-panel p-8 sm:p-10 rounded-3xl border border-indigo-500/30 bg-obsidian-900/95 max-w-md w-full flex flex-col items-center text-center shadow-[0_0_50px_rgba(99,102,241,0.25)] space-y-5">
-          <!-- Animated Music/Game Icon Badge -->
-          <div class="relative w-20 h-20 flex items-center justify-center">
-            <div class="absolute inset-0 rounded-2xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 animate-spin opacity-40 blur-md"></div>
-            <div class="relative w-16 h-16 rounded-2xl bg-gradient-to-tr from-indigo-600 to-pink-600 flex items-center justify-center shadow-lg text-3xl animate-bounce">
-              🎮
-            </div>
+        <div class="bg-[#11141d] p-8 sm:p-10 rounded-2xl border-2 border-[#d4ff00] max-w-md w-full flex flex-col items-center text-center shadow-[8px_8px_0px_#000] space-y-5">
+          <div class="relative w-16 h-16 rounded-xl bg-[#d4ff00] text-[#090b10] border-2 border-white flex items-center justify-center shadow-[3px_3px_0px_#000] animate-bounce">
+            <UiIcon name="gamepad" :size="30" />
           </div>
 
           <div class="space-y-2">
-            <h3 class="text-lg sm:text-xl font-black text-white tracking-tight">
-              Menyiapkan Game Tebak Lagu...
+            <h3 class="font-display text-lg sm:text-xl font-bold uppercase text-white tracking-wide">
+              SETTING UP GUESS THE SONG...
             </h3>
-            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Sedang memuat playlist, mengacak soal, dan menyiapkan cuplikan audio untuk seluruh ruangan.
+            <p class="text-xs sm:text-sm text-[#9ba3b8] leading-relaxed">
+              Loading the playlist, shuffling questions, and preparing audio clips for the room.
             </p>
           </div>
 
-          <!-- Pulsing Progress Pill -->
-          <div class="flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-xs text-indigo-300 font-bold">
-            <span class="w-2 h-2 rounded-full bg-indigo-400 animate-ping"></span>
-            <span>Harap tunggu sebentar 🎵</span>
+          <div class="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-[#00f0ff] text-[#090b10] border border-white text-xs font-display font-bold uppercase tracking-wider">
+            <span class="w-2 h-2 rounded-full bg-[#090b10] animate-ping"></span>
+            <span>JUST A MOMENT</span>
           </div>
         </div>
       </div>
