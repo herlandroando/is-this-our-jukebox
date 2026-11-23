@@ -3,6 +3,7 @@ import { ref, watch, onMounted, onBeforeUnmount } from "vue";
 import type { QueueTrack } from "../shared/types.ts";
 import { getStreamUrl } from "../shared/api.ts";
 import { jukeboxClient } from "../shared/ws.ts";
+import { createAudioNormalizer, type AudioNormalizerHandle } from "../shared/audioNormalizer.ts";
 
 const props = withDefaults(
   defineProps<{
@@ -12,11 +13,13 @@ const props = withDefaults(
     karaokeEnabled?: boolean;
     karaokeLevel?: number;
     crossfadeDuration?: number;
+    volumeNormalizationEnabled?: boolean;
   }>(),
   {
     karaokeEnabled: false,
     karaokeLevel: 90,
     crossfadeDuration: 4,
+    volumeNormalizationEnabled: false,
   }
 );
 
@@ -43,6 +46,8 @@ let sourceNodeA: MediaElementAudioSourceNode | null = null;
 let sourceNodeB: MediaElementAudioSourceNode | null = null;
 let deckGainA: GainNode | null = null;
 let deckGainB: GainNode | null = null;
+let normalizerA: AudioNormalizerHandle | null = null;
+let normalizerB: AudioNormalizerHandle | null = null;
 let deckMixer: GainNode | null = null;
 let transportGain: GainNode | null = null;
 let unsubSeek: (() => void) | null = null;
@@ -60,7 +65,15 @@ function getDeck(deck: "A" | "B") {
   return {
     audio: deck === "A" ? audioRefA.value : audioRefB.value,
     gain: deck === "A" ? deckGainA : deckGainB,
+    normalizer: deck === "A" ? normalizerA : normalizerB,
   };
+}
+
+function syncNormalizerActivity() {
+  const playing = !!props.isPlaying && !!props.track;
+  const isCrossfading = crossfadeCleanupTimer !== null;
+  normalizerA?.setActive(playing && (activeDeck.value === "A" || isCrossfading));
+  normalizerB?.setActive(playing && (activeDeck.value === "B" || isCrossfading));
 }
 
 function setupAudioContext() {
@@ -81,19 +94,27 @@ function setupAudioContext() {
 
     if (audioRefA.value) {
       sourceNodeA = audioCtx.createMediaElementSource(audioRefA.value);
+      normalizerA = createAudioNormalizer(audioCtx);
+      normalizerA.setEnabled(!!props.volumeNormalizationEnabled);
       deckGainA = audioCtx.createGain();
       deckGainA.gain.value = activeDeck.value === "A" ? 1.0 : 0.0;
-      sourceNodeA.connect(deckGainA);
+      sourceNodeA.connect(normalizerA.input);
+      normalizerA.output.connect(deckGainA);
       deckGainA.connect(deckMixer);
     }
 
     if (audioRefB.value) {
       sourceNodeB = audioCtx.createMediaElementSource(audioRefB.value);
+      normalizerB = createAudioNormalizer(audioCtx);
+      normalizerB.setEnabled(!!props.volumeNormalizationEnabled);
       deckGainB = audioCtx.createGain();
       deckGainB.gain.value = activeDeck.value === "B" ? 1.0 : 0.0;
-      sourceNodeB.connect(deckGainB);
+      sourceNodeB.connect(normalizerB.input);
+      normalizerB.output.connect(deckGainB);
       deckGainB.connect(deckMixer);
     }
+
+    syncNormalizerActivity();
 
     // 1. Dry bypass path (Normal mode)
     dryGain = audioCtx.createGain();
@@ -208,6 +229,15 @@ watch(
   }
 );
 
+watch(
+  () => props.volumeNormalizationEnabled,
+  (enabled) => {
+    normalizerA?.setEnabled(!!enabled);
+    normalizerB?.setEnabled(!!enabled);
+    syncNormalizerActivity();
+  }
+);
+
 // Watch props.track?.id for crossfade and smooth song transitions
 watch(
   () => props.track?.id,
@@ -224,6 +254,9 @@ watch(
         clearTimeout(retryTimeoutTimer);
         retryTimeoutTimer = null;
       }
+      normalizerA?.reset();
+      normalizerB?.reset();
+      syncNormalizerActivity();
       return;
     }
 
@@ -238,7 +271,10 @@ watch(
     const outgoingDeck = activeDeck.value;
     const incomingDeck = outgoingDeck === "A" ? "B" : "A";
     const { audio: outgoingAudio, gain: outgoingGain } = getDeck(outgoingDeck);
-    const { audio: incomingAudio, gain: incomingGain } = getDeck(incomingDeck);
+    const { audio: incomingAudio, gain: incomingGain, normalizer: incomingNormalizer } = getDeck(incomingDeck);
+
+    // Reset incoming deck normalizer so previous track's gain does not carry over
+    incomingNormalizer?.reset();
 
     if (crossfadeCleanupTimer !== null) {
       clearTimeout(crossfadeCleanupTimer);
@@ -296,7 +332,9 @@ watch(
           }
         }
         crossfadeCleanupTimer = null;
+        syncNormalizerActivity();
       }, (transitionTime + 0.15) * 1000);
+      syncNormalizerActivity();
     } else {
       // Immediate switch (no crossfade or initial track load)
       hasDispatchedCrossfade = false;
@@ -328,6 +366,7 @@ watch(
           console.warn(`[audio] Autoplay prevented on Deck ${incomingDeck}:`, err);
         });
       }
+      syncNormalizerActivity();
     }
   }
 );
@@ -336,6 +375,7 @@ watch(
 watch(
   () => props.isPlaying,
   (playing) => {
+    syncNormalizerActivity();
     const { audio: activeAudio } = getDeck(activeDeck.value);
     if (!activeAudio || !props.track) return;
 
@@ -568,6 +608,10 @@ onBeforeUnmount(() => {
     audioRefB.value.pause();
     audioRefB.value.removeAttribute("src");
   }
+  normalizerA?.destroy();
+  normalizerA = null;
+  normalizerB?.destroy();
+  normalizerB = null;
   if (audioCtx) {
     void audioCtx.close();
     audioCtx = null;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import type { MemberInfo, MemberRole } from "../shared/types.ts";
 import UiIcon, { type IconName } from "./UiIcon.vue";
 import { useFocusTrap } from "../shared/useFocusTrap.ts";
@@ -22,6 +22,18 @@ useFocusTrap(drawerRef, () => props.isOpen);
 
 const newPasscode = ref("");
 const isEditingPasscode = ref(false);
+
+const selfSpeakerCount = computed(() => props.members.filter((m) => m.isListening).length);
+
+const sortedMembers = computed(() => {
+  return [...props.members].sort((a, b) => {
+    if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
+    if (Boolean(a.isListening) !== Boolean(b.isListening)) return a.isListening ? -1 : 1;
+    if (a.clientId === props.currentClientId) return -1;
+    if (b.clientId === props.currentClientId) return 1;
+    return a.connectedAt - b.connectedAt;
+  });
+});
 
 const availableRoles: { role: MemberRole; label: string; icon: IconName; weight: number }[] = [
   { role: "dj", label: "DJ", icon: "mic", weight: 3 },
@@ -62,7 +74,7 @@ onBeforeUnmount(() => {
       ref="drawerRef"
       role="dialog"
       aria-modal="true"
-      aria-label="Room Members & Roles"
+      :aria-label="isAdmin ? 'Room Members & Roles' : 'Online Members'"
       class="drawer-panel glass-panel"
     >
       <!-- Drawer Header -->
@@ -72,8 +84,21 @@ onBeforeUnmount(() => {
             <UiIcon name="users" :size="18" />
           </div>
           <div>
-            <h3>Room Members & Roles</h3>
-            <span class="member-count tabular-nums">{{ members.length }} {{ members.length === 1 ? 'device' : 'devices' }} connected</span>
+            <h3>{{ isAdmin ? "Room Members & Roles" : "Online Members" }}</h3>
+            <div class="flex items-center gap-2 flex-wrap mt-0.5">
+              <span class="member-count tabular-nums flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-[#10b981] shadow-[0_0_6px_#10b981] animate-pulse"></span>
+                <span>{{ members.length }} {{ members.length === 1 ? 'person' : 'people' }} online</span>
+              </span>
+              <span
+                v-if="selfSpeakerCount > 0"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#00f0ff] text-[#090b10] font-mono text-[10px] font-black uppercase tracking-wider shadow-[2px_2px_0px_#000]"
+                title="Members listening on their own device (Self Speaker)"
+              >
+                <UiIcon name="headphones" :size="10" />
+                <span>{{ selfSpeakerCount }} Self Speaker</span>
+              </span>
+            </div>
           </div>
         </div>
         <button
@@ -126,8 +151,9 @@ onBeforeUnmount(() => {
       <!-- Member List -->
       <section class="members-section">
         <div class="section-heading">
-          <h4>Active Coworkers</h4>
-          <span class="hint">1-click to assign role</span>
+          <h4>Who's Online</h4>
+          <span v-if="isAdmin" class="hint">1-click to assign role</span>
+          <span v-else class="hint">Live room presence</span>
         </div>
 
         <div v-if="members.length === 0" class="empty-members">
@@ -136,36 +162,51 @@ onBeforeUnmount(() => {
 
         <div v-else class="member-list">
           <div
-            v-for="member in members"
+            v-for="member in sortedMembers"
             :key="member.clientId"
             class="member-card"
-            :class="{ 'is-self': member.clientId === currentClientId, 'is-host-card': member.isHost }"
+            :class="{
+              'is-self': member.clientId === currentClientId,
+              'is-host-card': member.isHost,
+              'is-self-speaker': member.isListening,
+            }"
           >
             <div class="member-main">
-              <div class="avatar-box" :class="`avatar-${member.role}`">
+              <div class="avatar-box relative" :class="`avatar-${member.role}`">
                 <UiIcon v-if="member.isHost" name="crown" :size="14" />
                 <UiIcon v-else-if="member.role === 'dj'" name="mic" :size="14" />
                 <UiIcon v-else-if="member.role === 'vip'" name="star-filled" :size="14" />
                 <UiIcon v-else name="user" :size="14" />
+                <span
+                  class="online-dot"
+                  title="Online"
+                ></span>
               </div>
 
               <div class="member-details">
                 <div class="name-row">
-                  <span class="member-name">{{ member.nickname }}</span>
-                  <span v-if="member.clientId === currentClientId" class="you-tag">You</span>
+                  <span class="member-name truncate">{{ member.nickname }}</span>
+                  <span v-if="member.clientId === currentClientId" class="you-tag shrink-0">You</span>
                   <span
                     v-if="member.isListening"
-                    class="glass-pill px-1.5 py-0.2 text-[10px] font-bold text-emerald-300 bg-emerald-500/20 border-emerald-400/40 flex items-center gap-1"
-                    title="Tuned in with headphones"
+                    class="self-speaker-badge shrink-0"
+                    title="Listening on their own device (Self Speaker)"
                   >
+                    <span class="pulse-dot"></span>
                     <UiIcon name="headphones" :size="10" />
-                    <span>Headphones</span>
+                    <span>SELF SPEAKER</span>
                   </span>
                 </div>
                 <div class="ip-row">
-                  <span class="ip-text tabular-nums">{{ member.ip }}</span>
+                  <span v-if="isAdmin" class="ip-text tabular-nums">{{ member.ip }}</span>
                   <span class="role-badge" :class="`role-${member.role}`">
                     {{ member.role.toUpperCase() }}
+                  </span>
+                  <span
+                    v-if="!member.isListening && member.isHost"
+                    class="text-[10px] font-mono font-bold text-[#ffb800]"
+                  >
+                    • ROOM HOST
                   </span>
                 </div>
               </div>
@@ -365,6 +406,58 @@ onBeforeUnmount(() => {
   background: rgba(212, 255, 0, 0.06);
 }
 
+.member-card.is-self-speaker {
+  border-color: rgba(0, 240, 255, 0.7);
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(22, 26, 37, 0.95));
+  box-shadow: 0 0 18px rgba(0, 240, 255, 0.12);
+}
+
+.member-card.is-self.is-self-speaker {
+  border-color: #00f0ff;
+}
+
+.online-dot {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #10b981;
+  border: 2px solid #161a25;
+  box-shadow: 0 0 6px #10b981;
+}
+
+.self-speaker-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 6px;
+  background: #00f0ff;
+  color: #090b10;
+  border: 1px solid #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: 2px 2px 0px #000000;
+}
+
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #090b10;
+  animation: pulseDot 1.4s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.75); }
+}
+
 .member-main {
   display: flex;
   align-items: center;
@@ -401,6 +494,7 @@ onBeforeUnmount(() => {
 .name-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.4rem;
 }
 

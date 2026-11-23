@@ -2,6 +2,7 @@ import { ref, watch, onMounted, onBeforeUnmount, type Ref } from "vue";
 import type { QueueTrack } from "./types.ts";
 import { getStreamUrl } from "./api.ts";
 import { jukeboxClient } from "./ws.ts";
+import { createAudioNormalizer, type AudioNormalizerHandle } from "./audioNormalizer.ts";
 
 export type HeadphoneSyncStatus = "idle" | "connecting" | "synced" | "adjusting" | "paused" | "error";
 
@@ -22,14 +23,86 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
   const savedVol = localStorage.getItem("jukebox_headphone_vol");
   const personalVolume = ref<number>(savedVol !== null ? Number(savedVol) : 85);
 
+  // Restore saved personal volume normalization preference (OFF by default)
+  const savedNorm = localStorage.getItem("jukebox_headphone_norm");
+  const isNormalized = ref<boolean>(savedNorm === "true");
+
   let audio: HTMLAudioElement | null = null;
+  let audioCtx: AudioContext | null = null;
+  let sourceNode: MediaElementAudioSourceNode | null = null;
+  let normalizer: AudioNormalizerHandle | null = null;
+  let masterGain: GainNode | null = null;
+  let webAudioFailed = false;
   let cleanups: Array<() => void> = [];
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let currentLoadedTrackId: string | null = null;
 
+  function applyOutputVolume() {
+    const linearVol = isMuted.value ? 0 : Math.max(0, Math.min(1, personalVolume.value / 100));
+    if (masterGain && audioCtx && !webAudioFailed) {
+      masterGain.gain.setTargetAtTime(linearVol, audioCtx.currentTime, 0.02);
+      if (audio) {
+        audio.muted = isMuted.value;
+        audio.volume = 1.0;
+      }
+    } else if (audio) {
+      audio.muted = isMuted.value;
+      audio.volume = linearVol;
+    }
+  }
+
+  function syncNormalizerActive() {
+    normalizer?.setActive(isTunedIn.value && isPlaying.value && !isMuted.value);
+  }
+
+  function ensureNormalizerAttached() {
+    if (!audio || webAudioFailed) return;
+    if (audioCtx) {
+      if (audioCtx.state === "suspended") {
+        void audioCtx.resume().catch(() => {});
+      }
+      normalizer?.setEnabled(isNormalized.value);
+      syncNormalizerActive();
+      return;
+    }
+
+    try {
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContextClass) {
+        webAudioFailed = true;
+        return;
+      }
+      audioCtx = new AudioContextClass();
+      sourceNode = audioCtx.createMediaElementSource(audio);
+      normalizer = createAudioNormalizer(audioCtx);
+      normalizer.setEnabled(isNormalized.value);
+
+      masterGain = audioCtx.createGain();
+      sourceNode.connect(normalizer.input);
+      normalizer.output.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+
+      applyOutputVolume();
+      syncNormalizerActive();
+    } catch (err) {
+      console.warn("[headphone] Web Audio normalizer unavailable, using native playback:", err);
+      webAudioFailed = true;
+      normalizer?.destroy();
+      normalizer = null;
+      sourceNode = null;
+      masterGain = null;
+      if (audioCtx) {
+        void audioCtx.close().catch(() => {});
+        audioCtx = null;
+      }
+      applyOutputVolume();
+    }
+  }
+
   function initAudioElement() {
     if (audio) return audio;
     const el = new Audio();
+    el.crossOrigin = "anonymous";
     el.preload = "auto";
     el.autoplay = false;
     el.volume = isMuted.value ? 0 : Math.max(0, Math.min(1, personalVolume.value / 100));
@@ -127,6 +200,7 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
     if (currentLoadedTrackId !== targetTrack.id || forceReload || !el.src) {
       currentLoadedTrackId = targetTrack.id;
       syncStatus.value = "connecting";
+      normalizer?.reset();
       el.src = streamUrl;
       el.load();
     }
@@ -170,11 +244,13 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
   }
 
   async function tuneIn() {
-    const el = initAudioElement();
+    initAudioElement();
     isTunedIn.value = true;
     isMuted.value = false;
-    el.muted = false;
-    el.volume = Math.max(0, Math.min(1, personalVolume.value / 100));
+    if (isNormalized.value) {
+      ensureNormalizerAttached();
+    }
+    applyOutputVolume();
 
     jukeboxClient.addToast("🎧 Headphone stream connected!", "success");
     jukeboxClient.setListening(true);
@@ -185,6 +261,7 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
       syncStatus.value = "idle";
     }
 
+    syncNormalizerActive();
     updateMediaSession();
   }
 
@@ -193,6 +270,11 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
     syncStatus.value = "idle";
     driftMs.value = 0;
     currentLoadedTrackId = null;
+    normalizer?.reset();
+    syncNormalizerActive();
+    if (audioCtx && audioCtx.state === "running") {
+      void audioCtx.suspend().catch(() => {});
+    }
 
     jukeboxClient.setListening(false);
 
@@ -216,10 +298,8 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
 
   function toggleMute() {
     isMuted.value = !isMuted.value;
-    if (audio) {
-      audio.muted = isMuted.value;
-      audio.volume = isMuted.value ? 0 : Math.max(0, Math.min(1, personalVolume.value / 100));
-    }
+    applyOutputVolume();
+    syncNormalizerActive();
     updateMediaSession();
   }
 
@@ -227,9 +307,22 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
     const clamped = Math.max(0, Math.min(100, Math.round(vol)));
     personalVolume.value = clamped;
     localStorage.setItem("jukebox_headphone_vol", String(clamped));
-    if (audio && !isMuted.value) {
-      audio.volume = clamped / 100;
+    applyOutputVolume();
+  }
+
+  function toggleNormalization() {
+    isNormalized.value = !isNormalized.value;
+    localStorage.setItem("jukebox_headphone_norm", String(isNormalized.value));
+    if (isNormalized.value && isTunedIn.value) {
+      ensureNormalizerAttached();
+    } else {
+      normalizer?.setEnabled(isNormalized.value);
+      syncNormalizerActive();
     }
+    jukeboxClient.addToast(
+      isNormalized.value ? "🎧 Headphone Volume Normalization ON" : "🎧 Headphone Volume Normalization OFF",
+      isNormalized.value ? "success" : "info"
+    );
   }
 
   // Real-time micro-drift compensation
@@ -309,6 +402,14 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
     }
     for (const c of cleanups) c();
     cleanups = [];
+    normalizer?.destroy();
+    normalizer = null;
+    sourceNode = null;
+    masterGain = null;
+    if (audioCtx) {
+      void audioCtx.close().catch(() => {});
+      audioCtx = null;
+    }
     if (audio) {
       audio.pause();
       audio.removeAttribute("src");
@@ -350,6 +451,7 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
         audio.pause();
         syncStatus.value = "paused";
       }
+      syncNormalizerActive();
       updateMediaSession();
     }
   );
@@ -358,11 +460,13 @@ export function useHeadphoneAudio(options: HeadphoneAudioOptions) {
     isTunedIn,
     isMuted,
     personalVolume,
+    isNormalized,
     syncStatus,
     driftMs,
     tuneIn,
     tuneOut,
     toggleMute,
     setPersonalVolume,
+    toggleNormalization,
   };
 }

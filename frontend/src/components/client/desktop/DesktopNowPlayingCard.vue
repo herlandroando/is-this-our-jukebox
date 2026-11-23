@@ -19,6 +19,7 @@ const props = defineProps<{
   isTunedIn: boolean;
   isMuted: boolean;
   personalVolume: number;
+  isNormalized?: boolean;
   syncStatus: HeadphoneSyncStatus;
   driftMs: number;
   allowRemoteAudio: boolean;
@@ -38,6 +39,7 @@ const emit = defineEmits<{
   (e: "tuneOut"): void;
   (e: "toggleMute"): void;
   (e: "setPersonalVolume", vol: number): void;
+  (e: "toggleNormalization"): void;
 }>();
 
 const displayArtist = computed(() => {
@@ -178,6 +180,7 @@ const displayArtist = computed(() => {
           :isTunedIn="isTunedIn"
           :isMuted="isMuted"
           :personalVolume="personalVolume"
+          :isNormalized="isNormalized"
           :syncStatus="syncStatus"
           :driftMs="driftMs"
           :hasTrack="!!track"
@@ -187,6 +190,7 @@ const displayArtist = computed(() => {
           @tuneOut="emit('tuneOut')"
           @toggleMute="emit('toggleMute')"
           @setVolume="emit('setPersonalVolume', $event)"
+          @toggleNormalization="emit('toggleNormalization')"
         />
       </div>
 

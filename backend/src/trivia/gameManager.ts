@@ -347,9 +347,10 @@ export class TriviaGameManager {
    */
   public setPlayerAudioMode(clientId: string, mode: "host" | "self") {
     const player = this.state.players[clientId];
-    if (player) {
+    if (player && player.audioOutputMode !== mode) {
       player.audioOutputMode = mode;
       console.log(`[trivia] Player ${player.nickname} (${clientId}) audio mode diset ke: ${mode}`);
+      this.broadcast("stateSync", this.getState());
     }
   }
 

@@ -283,8 +283,9 @@ class LyricBombGameManager {
    */
   public setPlayerAudioMode(playerId: string, mode: "host" | "self"): void {
     const player = this.state.players[playerId];
-    if (player) {
+    if (player && player.audioOutputMode !== mode) {
       player.audioOutputMode = mode;
+      this.broadcast("stateSync", this.getState());
     }
   }
 

@@ -24,6 +24,7 @@ const emit = defineEmits<{
   (e: "openRhythmModal"): void;
   (e: "openLeaderboardModal"): void;
   (e: "openTriviaModal"): void;
+  (e: "openMembers"): void;
 }>();
 
 const isEditingNickname = ref(false);
@@ -61,9 +62,23 @@ function saveNickname() {
           ></span>
           <span class="text-white">{{ status === 'connected' ? 'ON AIR' : 'RECONNECTING' }}</span>
           <span class="text-white/25">•</span>
-          <span class="tabular-nums">
-            {{ activeListeners }} IN ROOM <span v-if="headphoneCount > 0" class="text-[#00f0ff]">| {{ headphoneCount }} PHONES</span>
-          </span>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#161a25] hover:bg-[#1e2433] border border-white/20 hover:border-[#00f0ff] text-white transition-all cursor-pointer active:scale-95 tabular-nums"
+            title="View who is online in the room"
+            @click="emit('openMembers')"
+          >
+            <UiIcon name="users" :size="11" class="text-[#10b981]" />
+            <span>{{ activeListeners }} ONLINE</span>
+            <span
+              v-if="headphoneCount > 0"
+              class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-[#00f0ff] text-[#090b10] font-black text-[9px] uppercase tracking-wider"
+              :title="`${headphoneCount} using Self Speaker / Headphones`"
+            >
+              <UiIcon name="headphones" :size="9" />
+              <span>{{ headphoneCount }} SELF SPEAKER</span>
+            </span>
+          </button>
         </div>
       </div>
     </div>

@@ -18,6 +18,7 @@ const emit = defineEmits<{
   (e: "updateNickname", nickname: string): void;
   (e: "openChat"): void;
   (e: "openGameHub"): void;
+  (e: "openMembers"): void;
 }>();
 
 const isNicknameModalOpen = ref(false);
@@ -54,11 +55,25 @@ function saveNickname() {
           ></span>
         </div>
 
-        <div class="flex items-center gap-1 text-[9px] font-mono font-semibold text-[#9ba3b8] truncate">
+        <div class="flex items-center gap-1 text-[9px] font-mono font-semibold text-[#9ba3b8] min-w-0">
           <span class="text-[#10b981] shrink-0">{{ status === 'connected' ? 'LIVE' : 'SYNC' }}</span>
-          <span>•</span>
-          <span class="tabular-nums shrink-0">{{ activeListeners }}P</span>
-          <span v-if="headphoneCount > 0" class="text-[#00f0ff] ml-0.5 shrink-0">• {{ headphoneCount }} HP</span>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#161a25] border border-white/20 hover:border-[#00f0ff] text-white font-bold shrink-0 cursor-pointer active:scale-95"
+            title="View online members"
+            @click="emit('openMembers')"
+          >
+            <UiIcon name="users" :size="9" class="text-[#10b981]" />
+            <span class="tabular-nums">{{ activeListeners }}</span>
+            <span
+              v-if="headphoneCount > 0"
+              class="inline-flex items-center gap-0.5 px-1 rounded bg-[#00f0ff] text-[#090b10] font-black uppercase"
+              :title="`${headphoneCount} using Self Speaker`"
+            >
+              <UiIcon name="headphones" :size="8" />
+              <span>{{ headphoneCount }}</span>
+            </span>
+          </button>
         </div>
       </div>
     </div>

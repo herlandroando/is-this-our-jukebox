@@ -17,6 +17,7 @@ const props = defineProps<{
   isTunedIn: boolean;
   isMuted: boolean;
   personalVolume: number;
+  isNormalized?: boolean;
   syncStatus?: HeadphoneSyncStatus;
   driftMs?: number;
   allowRemoteAudio?: boolean;
@@ -37,6 +38,7 @@ const emit = defineEmits<{
   (e: "tuneOut"): void;
   (e: "toggleMute"): void;
   (e: "setPersonalVolume", vol: number): void;
+  (e: "toggleNormalization"): void;
 }>();
 
 const displayArtist = computed(() => {
@@ -160,6 +162,19 @@ function handleVolumeClick(e: MouseEvent) {
         </span>
       </div>
       <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          class="px-1.5 py-0.5 rounded border font-mono text-[9px] font-bold uppercase tracking-wider transition-all cursor-pointer active:scale-95"
+          :class="
+            isNormalized
+              ? 'bg-[#10b981] text-[#090b10] border-white'
+              : 'bg-[#161a25] text-[#9ba3b8] border-white/15 hover:text-white'
+          "
+          title="Toggle personal volume normalization (balances quiet and loud songs)"
+          @click="emit('toggleNormalization')"
+        >
+          NORM {{ isNormalized ? "ON" : "OFF" }}
+        </button>
         <button
           type="button"
           class="text-[#9ba3b8] hover:text-white cursor-pointer"

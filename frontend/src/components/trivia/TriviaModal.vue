@@ -860,17 +860,17 @@ onBeforeUnmount(() => {
           <button
             v-if="!isHost"
             type="button"
-            class="h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg border font-black text-[10px] sm:text-xs uppercase flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+            class="h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg border font-black text-[10px] sm:text-xs uppercase flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
             :class="
               isHeadsetEnabled
-                ? 'bg-[#00f0ff] border-[#00f0ff] text-[#090b10]'
+                ? 'bg-[#00f0ff] border-white text-[#090b10] shadow-[2px_2px_0px_#000]'
                 : 'bg-[#090b10] border-white/15 text-slate-200 hover:bg-white/10'
             "
-            :title="isHeadsetEnabled ? 'Playing on your device (Click to switch to Room Speakers)' : 'Listening on Room Speakers (Click to switch to your device)'"
+            :title="isHeadsetEnabled ? 'Self Speaker ON: Playing on your device (Click to switch to Room Speakers)' : 'Listening on Room Speakers (Click to switch to Self Speaker)'"
             @click="toggleSpeakerChoice"
           >
             <span>{{ isHeadsetEnabled ? '🎧' : '📢' }}</span>
-            <span class="hidden sm:inline font-mono">{{ isHeadsetEnabled ? 'THIS DEVICE' : 'ROOM AUDIO' }}</span>
+            <span class="hidden sm:inline font-mono">{{ isHeadsetEnabled ? 'SELF SPEAKER' : 'ROOM AUDIO' }}</span>
           </button>
 
           <!-- Close / Back Button -->
@@ -954,25 +954,35 @@ onBeforeUnmount(() => {
               <div
                 v-for="p in playersList"
                 :key="p.clientId"
-                class="p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all"
+                class="p-2.5 rounded-xl border flex flex-col gap-1.5 transition-all"
                 :class="
-                  p.isReady
-                    ? 'bg-[#00f0ff]/12 border-[#00f0ff]/60 text-white'
+                  p.audioOutputMode === 'self'
+                    ? 'bg-[#00f0ff]/12 border-[#00f0ff]/80 text-white shadow-[0_0_14px_rgba(0,240,255,0.14)]'
+                    : p.isReady
+                    ? 'bg-[#d4ff00]/10 border-[#d4ff00]/60 text-white'
                     : 'bg-[#161a25] border-white/10 text-slate-400'
                 "
               >
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-xs">{{ (p.role === 'host' || p.clientId === triviaState?.hostClientId) ? '👑' : '🎧' }}</span>
-                  <span class="text-xs font-black truncate" :class="p.clientId === myClientId ? 'text-[#d4ff00]' : 'text-white'">
-                    {{ p.nickname }}
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-xs">{{ (p.role === 'host' || p.clientId === triviaState?.hostClientId) ? '👑' : p.audioOutputMode === 'self' ? '🎧' : '👤' }}</span>
+                    <span class="text-xs font-black truncate" :class="p.clientId === myClientId ? 'text-[#d4ff00]' : 'text-white'">
+                      {{ p.nickname }}
+                    </span>
+                  </div>
+                  <span
+                    class="text-[9px] font-black uppercase font-mono px-1.5 py-0.5 rounded shrink-0"
+                    :class="p.isReady ? 'bg-[#d4ff00] text-[#090b10]' : 'bg-[#ff3366]/20 text-[#ff3366] border border-[#ff3366]/40 animate-pulse'"
+                  >
+                    {{ p.isReady ? 'READY' : 'WAIT' }}
                   </span>
                 </div>
-                <span
-                  class="text-[9px] font-black uppercase font-mono px-1.5 py-0.5 rounded shrink-0"
-                  :class="p.isReady ? 'bg-[#00f0ff] text-[#090b10]' : 'bg-[#ff3366]/20 text-[#ff3366] border border-[#ff3366]/40 animate-pulse'"
-                >
-                  {{ p.isReady ? 'READY' : 'WAIT' }}
-                </span>
+                <div v-if="p.audioOutputMode === 'self'" class="flex items-center">
+                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#00f0ff] text-[#090b10] border border-white text-[9px] font-mono font-black uppercase tracking-wider shadow-[2px_2px_0px_#000]">
+                    <span>🎧</span>
+                    <span>SELF SPEAKER</span>
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -1488,14 +1498,14 @@ onBeforeUnmount(() => {
                 <span class="text-[10px] opacity-80 text-center leading-tight">Listen via the main host speakers</span>
               </button>
 
-              <!-- Option 2: This Device -->
+              <!-- Option 2: Self Speaker (This Device) -->
               <button
                 type="button"
                 class="p-4 rounded-xl bg-[#00f0ff] hover:bg-white text-[#090b10] font-black flex flex-col items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
                 @click="setSpeakerChoice('self')"
               >
-                <span class="text-2xl">🔊</span>
-                <span class="text-xs font-black uppercase">This Device</span>
+                <span class="text-2xl">🎧</span>
+                <span class="text-xs font-black uppercase">Self Speaker</span>
                 <span class="text-[10px] text-[#090b10]/80 text-center leading-tight">Play clips on your phone or headphones</span>
               </button>
             </div>

@@ -721,6 +721,13 @@ export class JukeboxWsHub {
         break;
       }
 
+      case "toggleVolumeNormalization": {
+        if (ws.data.isAdmin || (msg.token && verifyAdminToken(msg.token))) {
+          queueStore.setVolumeNormalization(!!msg.enabled);
+        }
+        break;
+      }
+
       case "toggleRemoteAudio": {
         if (ws.data.isAdmin || (msg.token && verifyAdminToken(msg.token))) {
           queueStore.setAllowRemoteAudio(!!msg.enabled);

@@ -147,4 +147,24 @@ describe("Persistent Queue & SQLite Storage", () => {
       expect(np).toBeDefined();
     }
   });
+
+  it("persists volume normalization setting across QueueStore instances and defaults to false", () => {
+    const prevValue = jukeboxDb.getMeta("volume_normalization_enabled");
+    try {
+      jukeboxDb.saveMeta("volume_normalization_enabled", "false");
+      const freshStore = new QueueStore();
+      expect(freshStore.getState().volumeNormalizationEnabled).toBe(false);
+
+      freshStore.setVolumeNormalization(true);
+      expect(freshStore.getState().volumeNormalizationEnabled).toBe(true);
+
+      const reloadedStore = new QueueStore();
+      expect(reloadedStore.getState().volumeNormalizationEnabled).toBe(true);
+
+      reloadedStore.setVolumeNormalization(false);
+      expect(reloadedStore.getState().volumeNormalizationEnabled).toBe(false);
+    } finally {
+      jukeboxDb.saveMeta("volume_normalization_enabled", prevValue ?? "false");
+    }
+  });
 });

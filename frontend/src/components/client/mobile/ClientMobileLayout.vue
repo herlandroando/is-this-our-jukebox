@@ -36,6 +36,7 @@ const props = defineProps<{
   isTunedIn: boolean;
   isMuted: boolean;
   personalVolume: number;
+  isNormalized?: boolean;
   syncStatus: HeadphoneSyncStatus;
   driftMs: number;
   allowRemoteAudio: boolean;
@@ -62,6 +63,7 @@ const emit = defineEmits<{
   (e: "tuneOut"): void;
   (e: "toggleMute"): void;
   (e: "setPersonalVolume", vol: number): void;
+  (e: "toggleNormalization"): void;
   (e: "openCatalog", query?: string): void;
   (e: "upvote", queueId: string): void;
   (e: "removeVote", queueId: string): void;
@@ -72,6 +74,7 @@ const emit = defineEmits<{
   (e: "openLyricBombModal"): void;
   (e: "openBeatSprinterModal"): void;
   (e: "openGameHub"): void;
+  (e: "openMembers"): void;
 }>();
 
 const {
@@ -170,6 +173,7 @@ const progressPercent = computed(() => {
       @updateNickname="emit('updateNickname', $event)"
       @openChat="selectMobileTab('chat')"
       @openGameHub="selectMobileTab('games')"
+      @openMembers="emit('openMembers')"
     />
 
     <!-- Persistent Compact Now-Playing Mini Deck (Visible when NOT on Stage tab) -->
@@ -302,6 +306,7 @@ const progressPercent = computed(() => {
           :isTunedIn="isTunedIn"
           :isMuted="isMuted"
           :personalVolume="personalVolume"
+          :isNormalized="isNormalized"
           :syncStatus="syncStatus"
           :driftMs="driftMs"
           :allowRemoteAudio="allowRemoteAudio"
@@ -318,6 +323,7 @@ const progressPercent = computed(() => {
           @tuneOut="emit('tuneOut')"
           @toggleMute="emit('toggleMute')"
           @setPersonalVolume="emit('setPersonalVolume', $event)"
+          @toggleNormalization="emit('toggleNormalization')"
         />
 
         <MobileDjDeck

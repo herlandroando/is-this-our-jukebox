@@ -15,6 +15,7 @@ import LyricBombInvitationBanner from "../components/lyricbomb/LyricBombInvitati
 import BeatSprinterModal from "../components/beatsprinter/BeatSprinterModal.vue";
 import BeatSprinterInvitationBanner from "../components/beatsprinter/BeatSprinterInvitationBanner.vue";
 import PersonaGameHubModal from "../components/persona/PersonaGameHubModal.vue";
+import MemberDrawer from "../components/MemberDrawer.vue";
 import UiIcon from "../components/UiIcon.vue";
 import { SHOW_OSU_MODE } from "../shared/config.ts";
 import { usePlaybackProgress } from "../shared/usePlaybackProgress.ts";
@@ -38,6 +39,7 @@ const isTriviaCreating = ref(false);
 const isLyricBombModalOpen = ref(false);
 const isBeatSprinterModalOpen = ref(false);
 const isGameHubOpen = ref(false);
+const isMemberDrawerOpen = ref(false);
 const prefillSearchQuery = ref("");
 
 const triviaState = computed(() => jukeboxClient.triviaState.value);
@@ -140,9 +142,10 @@ const state = computed(() => jukeboxClient.state.value);
 const nowPlaying = computed(() => state.value?.nowPlaying ?? null);
 const isPlaying = computed(() => state.value?.isPlaying ?? false);
 const queue = computed(() => state.value?.queue ?? []);
-const activeListeners = computed(() => state.value?.activeListeners ?? 1);
+const members = computed(() => state.value?.members ?? []);
+const activeListeners = computed(() => members.value.length || (state.value?.activeListeners ?? 1));
 const headphoneCount = computed(
-  () => (state.value?.members || []).filter((m) => m.isListening).length
+  () => members.value.filter((m) => m.isListening).length
 );
 const karaokeEnabled = computed(() => state.value?.karaokeEnabled ?? false);
 const karaokeLevel = computed(() => state.value?.karaokeLevel ?? 90);
@@ -159,12 +162,14 @@ const {
   isTunedIn,
   isMuted,
   personalVolume,
+  isNormalized,
   syncStatus,
   driftMs,
   tuneIn,
   tuneOut,
   toggleMute,
   setPersonalVolume,
+  toggleNormalization,
 } = useHeadphoneAudio({
   track: nowPlaying,
   isPlaying,
@@ -250,6 +255,7 @@ function bindModalToStack(isOpenRef: { value: boolean }, id: string) {
 }
 
 bindModalToStack(isPasscodeModalOpen, "client-passcode");
+bindModalToStack(isMemberDrawerOpen, "client-members");
 bindModalToStack(isGameHubOpen, "client-gamehub");
 bindModalToStack(isLeaderboardModalOpen, "client-leaderboard");
 bindModalToStack(isRhythmModalOpen, "client-rhythm");
@@ -407,6 +413,7 @@ function onClaimRole(passcode: string) {
         :isTunedIn="isTunedIn"
         :isMuted="isMuted"
         :personalVolume="personalVolume"
+        :isNormalized="isNormalized"
         :syncStatus="syncStatus"
         :driftMs="driftMs"
         :allowRemoteAudio="allowRemoteAudio"
@@ -430,6 +437,7 @@ function onClaimRole(passcode: string) {
         @tuneOut="tuneOut"
         @toggleMute="toggleMute"
         @setPersonalVolume="setPersonalVolume"
+        @toggleNormalization="toggleNormalization"
         @openCatalog="openCatalog"
         @upvote="onUpvote"
         @removeVote="onRemoveVote"
@@ -440,6 +448,7 @@ function onClaimRole(passcode: string) {
         @openLyricBombModal="onOpenLyricBombModal"
         @openBeatSprinterModal="onOpenBeatSprinterModal"
         @openGameHub="isGameHubOpen = true"
+        @openMembers="isMemberDrawerOpen = true"
       />
     </div>
 
@@ -464,6 +473,7 @@ function onClaimRole(passcode: string) {
         :isTunedIn="isTunedIn"
         :isMuted="isMuted"
         :personalVolume="personalVolume"
+        :isNormalized="isNormalized"
         :syncStatus="syncStatus"
         :driftMs="driftMs"
         :allowRemoteAudio="allowRemoteAudio"
@@ -487,6 +497,7 @@ function onClaimRole(passcode: string) {
         @tuneOut="tuneOut"
         @toggleMute="toggleMute"
         @setPersonalVolume="setPersonalVolume"
+        @toggleNormalization="toggleNormalization"
         @openCatalog="openCatalog"
         @upvote="onUpvote"
         @removeVote="onRemoveVote"
@@ -497,6 +508,7 @@ function onClaimRole(passcode: string) {
         @openLyricBombModal="onOpenLyricBombModal"
         @openBeatSprinterModal="onOpenBeatSprinterModal"
         @openGameHub="isGameHubOpen = true"
+        @openMembers="isMemberDrawerOpen = true"
       />
     </div>
 
@@ -603,6 +615,15 @@ function onClaimRole(passcode: string) {
       :isOpen="isLeaderboardModalOpen"
       :currentTrack="nowPlaying"
       :onClose="() => isLeaderboardModalOpen = false"
+    />
+
+    <!-- Read-Only Online Members Drawer -->
+    <MemberDrawer
+      :isOpen="isMemberDrawerOpen"
+      :members="members"
+      :currentClientId="currentClientId"
+      :isAdmin="false"
+      @close="isMemberDrawerOpen = false"
     />
   </div>
 </template>

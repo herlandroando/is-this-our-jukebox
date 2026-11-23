@@ -37,6 +37,7 @@ const props = defineProps<{
   isTunedIn: boolean;
   isMuted: boolean;
   personalVolume: number;
+  isNormalized?: boolean;
   syncStatus: HeadphoneSyncStatus;
   driftMs: number;
   allowRemoteAudio: boolean;
@@ -63,6 +64,7 @@ const emit = defineEmits<{
   (e: "tuneOut"): void;
   (e: "toggleMute"): void;
   (e: "setPersonalVolume", vol: number): void;
+  (e: "toggleNormalization"): void;
   (e: "openCatalog", query?: string): void;
   (e: "upvote", queueId: string): void;
   (e: "removeVote", queueId: string): void;
@@ -73,6 +75,7 @@ const emit = defineEmits<{
   (e: "openLyricBombModal"): void;
   (e: "openBeatSprinterModal"): void;
   (e: "openGameHub"): void;
+  (e: "openMembers"): void;
 }>();
 
 const {
@@ -182,6 +185,7 @@ onBeforeUnmount(() => {
       @openTriviaModal="emit('openTriviaModal')"
       @openRhythmModal="emit('openRhythmModal')"
       @openLeaderboardModal="emit('openLeaderboardModal')"
+      @openMembers="emit('openMembers')"
     />
 
     <!-- Persistent Broadcast Console Grid -->
@@ -217,6 +221,7 @@ onBeforeUnmount(() => {
           :isTunedIn="isTunedIn"
           :isMuted="isMuted"
           :personalVolume="personalVolume"
+          :isNormalized="isNormalized"
           :syncStatus="syncStatus"
           :driftMs="driftMs"
           :allowRemoteAudio="allowRemoteAudio"
@@ -233,6 +238,7 @@ onBeforeUnmount(() => {
           @tuneOut="emit('tuneOut')"
           @toggleMute="emit('toggleMute')"
           @setPersonalVolume="emit('setPersonalVolume', $event)"
+          @toggleNormalization="emit('toggleNormalization')"
         />
       </div>
 
@@ -379,6 +385,7 @@ onBeforeUnmount(() => {
                 @upvote="handleUpvote"
                 @removeVote="emit('removeVote', $event)"
                 @removeTrack="emit('removeTrack', $event)"
+                @openMembers="emit('openMembers')"
               />
               <div class="shrink-0 pt-2 border-t border-white/10">
                 <ReactionDock class="w-full" @openChat="selectChannel('chat')" />

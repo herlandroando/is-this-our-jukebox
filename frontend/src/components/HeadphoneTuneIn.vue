@@ -8,6 +8,7 @@ const props = withDefaults(
     isTunedIn: boolean;
     isMuted: boolean;
     personalVolume: number;
+    isNormalized?: boolean;
     syncStatus: HeadphoneSyncStatus;
     driftMs: number;
     hasTrack: boolean;
@@ -16,6 +17,7 @@ const props = withDefaults(
     allowRemoteAudio?: boolean;
   }>(),
   {
+    isNormalized: false,
     compact: false,
     allowRemoteAudio: true,
   }
@@ -26,6 +28,7 @@ const emit = defineEmits<{
   (e: "tuneOut"): void;
   (e: "toggleMute"): void;
   (e: "setVolume", volume: number): void;
+  (e: "toggleNormalization"): void;
 }>();
 
 const statusColor = computed(() => {
@@ -195,6 +198,17 @@ const statusLabel = computed(() => {
         </div>
 
         <div class="flex items-center gap-1.5">
+          <!-- Personal Volume Normalization -->
+          <button
+            class="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+            :class="isNormalized ? 'bg-[#10b981]/20 text-[#34d399] border-[#10b981]/50' : 'bg-[#090b10] text-slate-300 border-white/15 hover:text-white'"
+            title="Toggle personal volume normalization (balances quiet and loud tracks)"
+            @click="emit('toggleNormalization')"
+          >
+            <UiIcon name="sliders" :size="13" />
+            <span>{{ isNormalized ? 'Norm ON' : 'Norm OFF' }}</span>
+          </button>
+
           <!-- Personal Mute/Unmute -->
           <button
             class="px-2.5 py-1 rounded-lg bg-[#090b10] border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"

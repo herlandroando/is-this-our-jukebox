@@ -825,12 +825,12 @@ onBeforeUnmount(() => {
             v-if="!isHost"
             type="button"
             class="px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
-            :class="isHeadsetEnabled ? 'bg-[#00f0ff] text-[#090b10] border-[#00f0ff]' : 'bg-[#090b10] text-slate-300 border-white/15 hover:bg-white/10'"
-            :title="isHeadsetEnabled ? 'Playing on your device (Click to switch to Room Speakers)' : 'Listening on Room Speakers (Click to switch to your device)'"
+            :class="isHeadsetEnabled ? 'bg-[#00f0ff] text-[#090b10] border-white shadow-[2px_2px_0px_#000]' : 'bg-[#090b10] text-slate-300 border-white/15 hover:bg-white/10'"
+            :title="isHeadsetEnabled ? 'Self Speaker ON: Playing on your device (Click to switch to Room Speakers)' : 'Listening on Room Speakers (Click to switch to Self Speaker)'"
             @click="toggleSpeakerChoice"
           >
             <span>{{ isHeadsetEnabled ? '🎧' : '📢' }}</span>
-            <span class="hidden sm:inline uppercase text-[10px] tracking-wider">{{ isHeadsetEnabled ? 'THIS DEVICE' : 'ROOM AUDIO' }}</span>
+            <span class="hidden sm:inline uppercase text-[10px] tracking-wider">{{ isHeadsetEnabled ? 'SELF SPEAKER' : 'ROOM AUDIO' }}</span>
           </button>
           <!-- Speaker Indicator (Host) -->
           <div
@@ -1047,7 +1047,13 @@ onBeforeUnmount(() => {
               v-for="p in playerList"
               :key="p.id"
               class="bg-[#161a25] border p-3 rounded-xl flex flex-col items-center gap-2 text-center transition-all"
-              :class="p.isReady ? 'border-[#d4ff00]/60 bg-[#d4ff00]/8' : 'border-white/15'"
+              :class="
+                p.audioOutputMode === 'self'
+                  ? 'border-[#00f0ff]/80 bg-[#00f0ff]/10 shadow-[0_0_16px_rgba(0,240,255,0.14)]'
+                  : p.isReady
+                  ? 'border-[#d4ff00]/60 bg-[#d4ff00]/8'
+                  : 'border-white/15'
+              "
             >
               <div class="w-11 h-11 rounded-full bg-[#090b10] border border-white/25 flex items-center justify-center text-base font-black text-white">
                 {{ p.nickname.slice(0, 2).toUpperCase() }}
@@ -1058,6 +1064,13 @@ onBeforeUnmount(() => {
                   <span v-for="i in p.hp" :key="i" class="text-[#ff3366]">❤️</span>
                 </div>
               </div>
+              <span
+                v-if="p.audioOutputMode === 'self'"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#00f0ff] text-[#090b10] border border-white text-[9px] font-mono font-black uppercase tracking-wider shadow-[2px_2px_0px_#000]"
+              >
+                <span>🎧</span>
+                <span>SELF SPEAKER</span>
+              </span>
               <span
                 class="px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase"
                 :class="p.isReady ? 'bg-[#d4ff00] text-[#090b10]' : 'bg-[#090b10] text-slate-400 border border-white/15'"
@@ -1236,6 +1249,13 @@ onBeforeUnmount(() => {
                   "
                 >
                   <span v-if="p.id === lbState?.activePlayerId">💣</span>
+                  <span
+                    v-if="p.audioOutputMode === 'self'"
+                    class="px-1 rounded bg-[#00f0ff] text-[#090b10] text-[9px] font-black"
+                    title="Using Self Speaker"
+                  >
+                    🎧 SELF
+                  </span>
                   <span class="truncate max-w-24">{{ p.nickname }}</span>
                   <span class="text-[10px]">{{ '❤️'.repeat(p.hp) }}</span>
                   <span v-if="p.streak > 1" class="text-[9px] text-[#ffb800] font-black">🔥x{{ p.streak }}</span>
@@ -1662,14 +1682,14 @@ onBeforeUnmount(() => {
               <span class="text-[10px] opacity-80 text-center leading-tight">Listen via the main host speakers</span>
             </button>
 
-            <!-- Option 2: This Device -->
+            <!-- Option 2: Self Speaker (This Device) -->
             <button
               type="button"
               class="p-4 bg-[#00f0ff] hover:bg-white text-[#090b10] font-black flex flex-col items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 rounded-xl"
               @click="setSpeakerChoice('self')"
             >
-              <span class="text-2xl">🔊</span>
-              <span class="text-xs font-black uppercase">This Device</span>
+              <span class="text-2xl">🎧</span>
+              <span class="text-xs font-black uppercase">Self Speaker</span>
               <span class="text-[10px] text-[#090b10]/80 text-center leading-tight">Play audio on your phone or headphones</span>
             </button>
           </div>

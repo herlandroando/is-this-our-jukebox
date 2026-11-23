@@ -645,20 +645,20 @@ const raceSortedRacers = computed(() => {
                 class="px-2 sm:px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
                 :class="
                   myPlayer?.audioOutputMode === 'self'
-                    ? 'bg-[#00f0ff] text-[#090b10] border-[#00f0ff]'
+                    ? 'bg-[#00f0ff] text-[#090b10] border-white shadow-[2px_2px_0px_#000]'
                     : 'bg-[#090b10] hover:bg-white/10 text-slate-300 border-white/15'
                 "
                 :title="
                   isHost
                     ? 'Host acts as the main room speaker (Click to play on this device)'
                     : myPlayer?.audioOutputMode === 'self'
-                    ? 'Audio playing on this device (Click to switch to Room Speakers)'
-                    : 'Listening via Room Speakers (Click to play on this device)'
+                    ? 'Self Speaker ON: Audio playing on this device (Click to switch to Room Speakers)'
+                    : 'Listening via Room Speakers (Click to switch to Self Speaker)'
                 "
               >
                 <span>{{ myPlayer?.audioOutputMode === 'self' ? '🎧' : '🔊' }}</span>
                 <span class="uppercase text-[10px] tracking-wider">
-                  {{ myPlayer?.audioOutputMode === 'self' ? 'THIS DEVICE' : 'ROOM AUDIO' }}
+                  {{ myPlayer?.audioOutputMode === 'self' ? 'SELF SPEAKER' : 'ROOM AUDIO' }}
                 </span>
               </button>
 
@@ -876,11 +876,11 @@ const raceSortedRacers = computed(() => {
                   type="button"
                   :class="[
                     'px-2.5 py-1.5 rounded-lg text-xs font-black uppercase border cursor-pointer',
-                    myPlayer?.audioOutputMode === 'self' ? 'bg-[#00f0ff] text-[#090b10] border-[#00f0ff]' : 'bg-[#161a25] text-slate-400 border-white/15'
+                    myPlayer?.audioOutputMode === 'self' ? 'bg-[#00f0ff] text-[#090b10] border-white shadow-[2px_2px_0px_#000]' : 'bg-[#161a25] text-slate-400 border-white/15'
                   ]"
                   @click="setAudioMode('self')"
                 >
-                  THIS DEVICE
+                  🎧 SELF SPEAKER
                 </button>
               </div>
             </div>
@@ -900,21 +900,31 @@ const raceSortedRacers = computed(() => {
                 <div
                   v-for="p in sortedPlayers"
                   :key="p.id"
-                  class="p-2.5 rounded-xl bg-[#161a25] border border-white/15 flex items-center justify-between gap-2"
+                  class="p-2.5 rounded-xl bg-[#161a25] border flex items-center justify-between gap-2"
+                  :class="p.audioOutputMode === 'self' ? 'border-[#00f0ff]/80 bg-[#00f0ff]/10 shadow-[0_0_14px_rgba(0,240,255,0.14)]' : 'border-white/15'"
                 >
                   <div class="flex items-center gap-2 min-w-0">
                     <span class="text-base">🏎️</span>
-                    <div class="flex flex-col min-w-0">
+                    <div class="flex flex-col min-w-0 gap-0.5">
                       <span class="text-xs font-black text-white truncate">
                         {{ p.nickname }}
                       </span>
-                      <span v-if="p.isHost" class="text-[9px] font-mono text-[#00f0ff]">HOST DJ</span>
+                      <div class="flex items-center gap-1 flex-wrap">
+                        <span v-if="p.isHost" class="text-[9px] font-mono text-[#ffb800] font-bold">HOST DJ</span>
+                        <span
+                          v-if="p.audioOutputMode === 'self'"
+                          class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-[#00f0ff] text-[#090b10] border border-white text-[9px] font-mono font-black uppercase tracking-wider"
+                        >
+                          <span>🎧</span>
+                          <span>SELF SPEAKER</span>
+                        </span>
+                      </div>
                     </div>
                   </div>
 
                   <span
                     :class="[
-                      'px-2 py-0.5 rounded text-[9px] font-mono font-black uppercase',
+                      'px-2 py-0.5 rounded text-[9px] font-mono font-black uppercase shrink-0',
                       p.isReady ? 'bg-[#d4ff00] text-[#090b10]' : 'bg-[#ff3366]/15 text-[#ff3366] border border-[#ff3366]/40'
                     ]"
                   >
@@ -1359,7 +1369,7 @@ const raceSortedRacers = computed(() => {
                   <div class="flex items-center gap-2 text-left">
                     <span class="text-lg">🎧</span>
                     <div class="flex flex-col">
-                      <span>THIS DEVICE</span>
+                      <span>SELF SPEAKER</span>
                       <span class="text-[9px] font-normal opacity-80">Play audio directly on your phone or headphones</span>
                     </div>
                   </div>

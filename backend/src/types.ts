@@ -84,6 +84,7 @@ export interface ServerState {
   autoDjEnabled: boolean;
   karaokeEnabled: boolean;
   karaokeLevel: number;
+  volumeNormalizationEnabled: boolean;
   queue: QueueTrack[];
   history: QueueTrack[];
   activeListeners: number;
@@ -120,6 +121,7 @@ export type ClientMessage =
   | { type: "toggleAutoDj"; enabled: boolean; token?: string }
   | { type: "setOutputMode"; mode: "browser" | "native"; token?: string }
   | { type: "setKaraokeMode"; enabled: boolean; level?: number; token?: string }
+  | { type: "toggleVolumeNormalization"; enabled: boolean; token?: string }
   | { type: "toggleRemoteAudio"; enabled: boolean; token?: string }
   | { type: "setListening"; isListening: boolean }
   | { type: "reaction"; emoji: string; combo?: number }

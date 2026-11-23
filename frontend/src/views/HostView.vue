@@ -211,6 +211,7 @@ const volume = computed(() => state.value?.volume ?? 80);
 const autoDjEnabled = computed(() => state.value?.autoDjEnabled ?? true);
 const karaokeEnabled = computed(() => state.value?.karaokeEnabled ?? false);
 const karaokeLevel = computed(() => state.value?.karaokeLevel ?? 90);
+const volumeNormalizationEnabled = computed(() => state.value?.volumeNormalizationEnabled ?? false);
 const outputMode = computed(() => state.value?.outputMode ?? "browser");
 const activeListeners = computed(() => state.value?.activeListeners ?? 1);
 const members = computed(() => state.value?.members ?? []);
@@ -478,6 +479,14 @@ function toggleAutoDj() {
   jukeboxClient.send({ type: "toggleAutoDj", enabled: !autoDjEnabled.value, token: token.value });
 }
 
+function toggleVolumeNormalization() {
+  jukeboxClient.send({
+    type: "toggleVolumeNormalization",
+    enabled: !volumeNormalizationEnabled.value,
+    token: token.value,
+  });
+}
+
 function toggleKaraoke() {
   onKaraokeToggled(!karaokeEnabled.value);
   jukeboxClient.send({
@@ -552,6 +561,7 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
       :karaokeEnabled="karaokeEnabled"
       :karaokeLevel="karaokeLevel"
       :crossfadeDuration="effectiveCrossfadeDuration"
+      :volumeNormalizationEnabled="volumeNormalizationEnabled"
       @analyserReady="onAnalyserReady"
       @timeUpdate="onAudioTimeUpdate"
     />
@@ -586,12 +596,21 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
             ></span>
             <span class="text-white">{{ status === 'connected' ? 'LIVE ON AIR' : status.toUpperCase() }}</span>
             <span class="text-white/25">•</span>
-            <span class="tabular-nums">
-              {{ members.length || activeListeners }} IN ROOM
-              <span v-if="headphoneCount > 0" class="text-[#00f0ff]">
-                | {{ headphoneCount }} PHONES (~{{ headphoneCount * 128 }}k)
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:text-white transition-colors"
+              title="View online members & Self Speaker listeners"
+              @click="isMemberDrawerOpen = true"
+            >
+              <span>{{ members.length || activeListeners }} ONLINE</span>
+              <span
+                v-if="headphoneCount > 0"
+                class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-[#00f0ff] text-[#090b10] font-black text-[9px] uppercase tracking-wider"
+              >
+                <UiIcon name="headphones" :size="9" />
+                <span>{{ headphoneCount }} SELF SPEAKER (~{{ headphoneCount * 128 }}k)</span>
               </span>
-            </span>
+            </button>
           </div>
         </div>
       </div>
@@ -754,6 +773,12 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
                 <div class="flex items-center gap-1.5 text-white">
                   <span class="px-1.5 py-0.5 rounded bg-[#00f0ff] text-[#090b10] text-[9px] font-bold">DSP</span>
                   <span class="tracking-wider text-[#9ba3b8]">SPECTRUM // {{ outputMode.toUpperCase() }}</span>
+                  <span
+                    v-if="volumeNormalizationEnabled"
+                    class="px-1.5 py-0.5 rounded bg-[#10b981]/20 text-[#34d399] border border-[#10b981]/40 text-[9px] font-bold"
+                  >
+                    NORM ON
+                  </span>
                 </div>
                 <span v-if="karaokeEnabled" class="text-[#ff3366] font-bold">
                   VOCAL CUT {{ karaokeLevel }}%
@@ -921,6 +946,20 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
               >
                 <span>STREAM</span>
                 <span>{{ allowRemoteAudio ? 'ON' : 'MUTE' }}</span>
+              </button>
+
+              <button
+                type="button"
+                class="col-span-2 py-2 px-3 rounded-lg border text-xs font-display font-bold uppercase tracking-wider flex items-center justify-between transition-all cursor-pointer active:scale-95"
+                :class="
+                  volumeNormalizationEnabled
+                    ? 'bg-[#10b981] text-[#090b10] border-white'
+                    : 'bg-[#161a25] text-[#9ba3b8] border-white/15 hover:text-white'
+                "
+                @click="toggleVolumeNormalization"
+              >
+                <span>VOLUME NORMALIZATION</span>
+                <span>{{ volumeNormalizationEnabled ? 'ON' : 'OFF' }}</span>
               </button>
             </div>
           </div>
@@ -1272,6 +1311,32 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
                     @input="(e) => setCrossfadeDuration(Number((e.target as HTMLInputElement).value))"
                   />
                 </div>
+              </div>
+
+              <!-- Card 3.5: Volume Normalization -->
+              <div class="bg-[#161a25] border border-white/18 rounded-xl p-4 flex items-center justify-between gap-4 shadow-[3px_3px_0px_#000]">
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center gap-2">
+                    <span class="px-1.5 py-0.5 rounded bg-[#10b981] text-[#090b10] text-[9px] font-mono font-bold uppercase">LEVELER</span>
+                    <span class="font-display text-sm font-bold uppercase text-white">VOLUME NORMALIZATION</span>
+                  </div>
+                  <span class="text-xs text-[#9ba3b8]">
+                    Balances quiet and loud tracks in real time with a transparent safety limiter so room volume stays consistent.
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  class="h-9 px-4 rounded-lg border font-display font-bold text-xs uppercase tracking-wider cursor-pointer active:scale-95 transition-all shrink-0"
+                  :class="
+                    volumeNormalizationEnabled
+                      ? 'bg-[#10b981] text-[#090b10] border-white'
+                      : 'bg-[#090b10] text-[#9ba3b8] border-white/25 hover:text-white'
+                  "
+                  @click="toggleVolumeNormalization"
+                >
+                  {{ volumeNormalizationEnabled ? 'ACTIVE' : 'OFF' }}
+                </button>
               </div>
 
               <!-- Card 4: Audio Output Destination & Remote Headphone Stream -->

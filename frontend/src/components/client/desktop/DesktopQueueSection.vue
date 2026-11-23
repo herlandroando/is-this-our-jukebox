@@ -16,6 +16,7 @@ const emit = defineEmits<{
   (e: "upvote", queueId: string): void;
   (e: "removeVote", queueId: string): void;
   (e: "removeTrack", queueId: string): void;
+  (e: "openMembers"): void;
 }>();
 </script>
 
@@ -60,17 +61,23 @@ const emit = defineEmits<{
           </div>
         </div>
 
-        <div class="px-2.5 py-1 rounded-lg bg-[#161a25] border border-white/15 flex items-center gap-1.5 text-xs font-medium text-[#9ba3b8]">
-          <UiIcon name="users" :size="12" class="text-[#00f0ff]" />
-          <span class="tabular-nums font-mono">{{ activeListeners }} in room</span>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-lg bg-[#161a25] hover:bg-[#1e2433] border border-white/20 hover:border-[#00f0ff] flex items-center gap-1.5 text-xs font-medium text-white transition-all cursor-pointer active:scale-95"
+          title="View who is online in the room"
+          @click="emit('openMembers')"
+        >
+          <UiIcon name="users" :size="12" class="text-[#10b981]" />
+          <span class="tabular-nums font-mono font-bold">{{ activeListeners }} online</span>
           <span
             v-if="headphoneCount > 0"
-            class="text-[#d4ff00] font-bold flex items-center gap-1 ml-0.5"
-            :title="`${headphoneCount} listening via headphones`"
+            class="px-1.5 py-0.2 rounded bg-[#00f0ff] text-[#090b10] font-mono text-[10px] font-black uppercase flex items-center gap-1 ml-0.5"
+            :title="`${headphoneCount} listening via Self Speaker / Headphones`"
           >
-            • <UiIcon name="headphones" :size="11" /> {{ headphoneCount }}
+            <UiIcon name="headphones" :size="10" />
+            <span>{{ headphoneCount }} SELF SPEAKER</span>
           </span>
-        </div>
+        </button>
       </div>
 
       <!-- Empty State -->

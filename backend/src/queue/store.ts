@@ -48,6 +48,7 @@ export class QueueStore {
   private autoDjEnabled = true;
   private karaokeEnabled = false;
   private karaokeLevel = 90;
+  private volumeNormalizationEnabled = false;
   private activeListeners = 0;
   private members: Map<string, MemberInfo> = new Map();
   private djPasscode = "office-dj";
@@ -95,6 +96,9 @@ export class QueueStore {
 
       const savedVolume = jukeboxDb.getMeta("volume");
       if (savedVolume !== null) this.volume = Number(savedVolume);
+
+      const savedVolNorm = jukeboxDb.getMeta("volume_normalization_enabled");
+      if (savedVolNorm !== null) this.volumeNormalizationEnabled = savedVolNorm === "true";
     } catch (err) {
       console.warn("[queue] Error restoring state from db:", err);
     }
@@ -134,6 +138,7 @@ export class QueueStore {
       autoDjEnabled: this.autoDjEnabled,
       karaokeEnabled: this.karaokeEnabled,
       karaokeLevel: this.karaokeLevel,
+      volumeNormalizationEnabled: this.volumeNormalizationEnabled,
       queue: [...this.queue],
       history: [...this.history],
       activeListeners: this.activeListeners,
@@ -677,6 +682,16 @@ export class QueueStore {
       enabled
         ? `🎤 Karaoke Mode ON (Vocal Cut: ${this.karaokeLevel}%)`
         : "Karaoke Mode OFF",
+      enabled ? "success" : "info"
+    );
+    this.notify();
+  }
+
+  public setVolumeNormalization(enabled: boolean) {
+    this.volumeNormalizationEnabled = enabled;
+    jukeboxDb.saveMeta("volume_normalization_enabled", String(enabled));
+    this.toast(
+      enabled ? "🔊 Volume Normalization ON" : "Volume Normalization OFF",
       enabled ? "success" : "info"
     );
     this.notify();
