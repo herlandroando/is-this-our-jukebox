@@ -3,6 +3,9 @@ import { ref } from "vue";
 import type { MemberRole } from "../../../shared/types.ts";
 import UiIcon from "../../UiIcon.vue";
 import { jukeboxClient } from "../../../shared/ws.ts";
+import { useAppUpdater } from "../../../shared/useAppUpdater.ts";
+
+const { appVersion, hasUnreadChangelog, openChangelog } = useAppUpdater();
 
 const props = defineProps<{
   status: string;
@@ -53,7 +56,18 @@ function saveNickname() {
       <div class="flex flex-col min-w-0">
         <h1 class="font-display text-sm sm:text-base font-bold tracking-wide text-white leading-tight uppercase flex items-center gap-1.5">
           <span>ISTHISOURJUKEBOX</span>
-          <span class="px-1.5 py-0.5 rounded bg-[#d4ff00] text-[#090b10] font-mono font-extrabold text-[10px]">V2</span>
+          <button
+            type="button"
+            class="relative px-1.5 py-0.5 rounded bg-[#d4ff00] hover:bg-white text-[#090b10] font-mono font-extrabold text-[10px] cursor-pointer transition-colors"
+            title="View Changelog & What's New"
+            @click="openChangelog"
+          >
+            <span>v{{ appVersion }}</span>
+            <span
+              v-if="hasUnreadChangelog"
+              class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#00f0ff] border border-[#090b10]"
+            ></span>
+          </button>
         </h1>
         <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono font-semibold text-[#9ba3b8]">
           <span

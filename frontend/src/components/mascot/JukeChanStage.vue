@@ -5,6 +5,10 @@ import JukeChan from "./JukeChan.vue";
 import UiIcon from "../UiIcon.vue";
 import { useJukeChanMood } from "../../shared/useJukeChanMood.ts";
 import { setPlaybackSync } from "../../shared/jukechan/beatDriver.ts";
+import {
+  jukeChanRenderMode,
+  toggleJukeChanRenderMode,
+} from "../../shared/jukechan/renderMode.ts";
 
 const props = withDefaults(
   defineProps<{
@@ -86,6 +90,18 @@ function handleBubbleTap() {
       </div>
 
       <div class="flex items-center gap-1.5">
+        <button
+          type="button"
+          class="pointer-events-auto cursor-pointer bg-[#161a25] hover:bg-[#1f2536] active:scale-95 text-[#f4f6fb] border border-white/25 hover:border-[#00f0ff] px-2 py-0.5 rounded font-display text-[10px] font-bold uppercase tracking-wider shadow-[2px_2px_0px_#000] transition-all flex items-center gap-1"
+          :title="`Switch Juke-chan render mode: ${jukeChanRenderMode === 'live2d' ? 'Live2D' : 'Classic SVG'}`"
+          @click.stop="toggleJukeChanRenderMode()"
+        >
+          <span
+            class="w-1.5 h-1.5 rounded-full"
+            :class="jukeChanRenderMode === 'live2d' ? 'bg-[#00f0ff]' : 'bg-[#d4ff00]'"
+          ></span>
+          <span>{{ jukeChanRenderMode === 'live2d' ? 'LIVE2D' : 'SVG' }}</span>
+        </button>
         <span class="bg-[#00f0ff] text-[#090b10] px-2 py-0.5 rounded border border-[#090b10] font-display text-[10px] font-bold uppercase tracking-wider shadow-[2px_2px_0px_#000]">
           {{ currentMood.badge }}
         </span>

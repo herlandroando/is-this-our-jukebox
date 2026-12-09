@@ -774,6 +774,17 @@ export function useJukeChanMood() {
   }
 
   /**
+   * Called when crowd Vibe Check consensus skips the current track
+   */
+  function onVibeCheckSkipped() {
+    recordActivity(false);
+    reactionAudio.playJukeChanChime();
+    triggerGesture("peaceStart");
+    const line = pickDialogue("vibeCheckSkip");
+    showSpeech(line.text, line.lyric, 4000);
+  }
+
+  /**
    * Periodic idle & awareness loop (checks sleep state at 90s / 150s when no song is playing)
    */
   function startIdleLoop() {
@@ -919,6 +930,7 @@ export function useJukeChanMood() {
     onComboSurge,
     onMemberJoined,
     onTrackSkipped,
+    onVibeCheckSkipped,
     onTabSwitch,
     onTrackRequested,
     onTrackUpvoted,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { QueueTrack } from "../../shared/types.ts";
+import type { MemberRole, QueueTrack, VibeCheckState } from "../../shared/types.ts";
 import type { HeadphoneSyncStatus } from "../../shared/useHeadphoneAudio.ts";
 import UiIcon from "../UiIcon.vue";
 
@@ -8,6 +8,11 @@ const props = defineProps<{
   track: QueueTrack | null;
   isPlaying: boolean;
   isDjOrHost: boolean;
+  isHost?: boolean;
+  userRole?: MemberRole;
+  currentClientId?: string;
+  vibeCheck?: VibeCheckState | null;
+  hasVibeCheckVoted?: boolean;
   karaokeEnabled: boolean;
   karaokeLevel: number;
   volume: number;
@@ -31,6 +36,7 @@ const emit = defineEmits<{
   (e: "lockedSeekClick"): void;
   (e: "togglePlay"): void;
   (e: "skip"): void;
+  (e: "toggleVibeCheck"): void;
   (e: "toggleKaraoke"): void;
   (e: "setKaraokeLevel", level: number): void;
   (e: "updateVolume", val: number): void;
@@ -40,6 +46,20 @@ const emit = defineEmits<{
   (e: "setPersonalVolume", vol: number): void;
   (e: "toggleNormalization"): void;
 }>();
+
+const canSeekAndVolume = computed(() => Boolean(props.isHost));
+
+const canDirectSkip = computed(() => {
+  if (props.isHost) return true;
+  if (props.userRole !== "dj" || !props.track) return false;
+  const ownerId = props.track.requestedByClientId || props.track.voters?.[0]?.clientId;
+  const isAuto = ownerId === "auto-dj" || props.track.requestedBy === "Auto-DJ 🎧";
+  return isAuto || (Boolean(ownerId) && ownerId === props.currentClientId);
+});
+
+const canVibeCheck = computed(() => {
+  return Boolean(props.track && props.userRole !== "listener");
+});
 
 const displayArtist = computed(() => {
   const a = props.track?.artist;
@@ -67,7 +87,7 @@ function formatTime(seconds: number): string {
 }
 
 function handleProgressClick(e: MouseEvent) {
-  if (!props.isDjOrHost) {
+  if (!canSeekAndVolume.value) {
     emit("lockedSeekClick");
     return;
   }
@@ -79,7 +99,7 @@ function handleProgressClick(e: MouseEvent) {
 }
 
 function handleVolumeClick(e: MouseEvent) {
-  if (!props.isDjOrHost) return;
+  if (!canSeekAndVolume.value) return;
   const target = e.currentTarget as HTMLElement;
   const rect = target.getBoundingClientRect();
   const clickX = e.clientX - rect.left;
@@ -208,7 +228,8 @@ function handleVolumeClick(e: MouseEvent) {
 
       <div
         class="h-2.5 bg-[#090b10] border border-white/20 rounded-full overflow-hidden relative"
-        :class="isDjOrHost ? 'cursor-pointer hover:border-[#d4ff00]' : 'cursor-not-allowed'"
+        :class="canSeekAndVolume ? 'cursor-pointer hover:border-[#d4ff00]' : 'cursor-not-allowed'"
+        :title="canSeekAndVolume ? 'Click to seek playback' : 'Seek timeline is controlled by Host'"
         @click="handleProgressClick"
       >
         <div
@@ -227,8 +248,8 @@ function handleVolumeClick(e: MouseEvent) {
         </div>
         <div
           class="h-2 bg-[#090b10] border border-white/15 rounded-full overflow-hidden"
-          :class="isDjOrHost ? 'cursor-pointer hover:border-[#00f0ff]' : ''"
-          :title="isDjOrHost ? 'Click to adjust Master Volume' : ''"
+          :class="canSeekAndVolume ? 'cursor-pointer hover:border-[#00f0ff]' : ''"
+          :title="canSeekAndVolume ? 'Click to adjust Master Volume' : 'Speaker volume is controlled by Host'"
           @click="handleVolumeClick"
         >
           <div
@@ -261,17 +282,38 @@ function handleVolumeClick(e: MouseEvent) {
           <span>{{ isPlaying ? "PAUSE" : "PLAY" }}</span>
         </button>
 
-        <!-- Skip -->
+        <!-- Direct Skip (Host always; DJ only for own track or Auto-DJ) -->
         <button
-          v-if="isDjOrHost"
+          v-if="canDirectSkip"
           type="button"
           class="h-8 px-2.5 bg-[#161a25] hover:bg-[#1e2433] border border-white/25 hover:border-white text-white rounded-lg font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
-          title="Skip track (DJ/Host)"
+          :title="isHost ? 'Skip track (Host)' : 'Skip your track / Auto-DJ'"
           aria-label="Skip to next track"
           @click="emit('skip')"
         >
           <UiIcon name="skip-forward" :size="12" />
           <span>SKIP</span>
+        </button>
+
+        <!-- Anonymous Crowd Vibe Check (Vote-to-Skip) -->
+        <button
+          v-if="canVibeCheck"
+          type="button"
+          class="h-8 px-2.5 rounded-lg border font-display text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
+          :class="[
+            hasVibeCheckVoted
+              ? 'bg-[#00f0ff] text-[#090b10] border-white'
+              : 'bg-[#161a25] text-[#00f0ff] border-[#00f0ff]/40 hover:border-[#00f0ff] hover:text-white',
+          ]"
+          title="Vibe Check Anonim — klik untuk vote/batal ganti lagu (nama pemilih tidak ditampilkan)"
+          aria-label="Vote to change vibe / skip track anonymously"
+          @click="emit('toggleVibeCheck')"
+        >
+          <UiIcon name="zap" :size="12" />
+          <span class="hidden sm:inline">{{ hasVibeCheckVoted ? "VOTED" : "GANTI VIBE" }}</span>
+          <span class="font-mono text-[10px] font-black tabular-nums px-1 py-0.2 rounded bg-black/25">
+            {{ vibeCheck?.voteCount ?? 0 }}/{{ vibeCheck?.requiredVotes ?? 2 }}
+          </span>
         </button>
 
         <!-- Vocal Cut -->

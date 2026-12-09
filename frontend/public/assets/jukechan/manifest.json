@@ -1,0 +1,227 @@
+{
+  "master_ref": {
+    "file": "/assets/jukechan/master_ref.webp",
+    "width": 432,
+    "height": 715
+  },
+  "mini_avatar": {
+    "file": "/assets/jukechan/mini_avatar.webp",
+    "width": 256,
+    "height": 256
+  },
+  "torso_hoodie": {
+    "file": "/assets/jukechan/torso_hoodie.webp",
+    "width": 416,
+    "height": 562
+  },
+  "head_neck_blank": {
+    "file": "/assets/jukechan/head_neck_blank.webp",
+    "width": 522,
+    "height": 783
+  },
+  "back_hair": {
+    "file": "/assets/jukechan/back_hair.webp",
+    "width": 518,
+    "height": 900
+  },
+  "front_bangs_gear": {
+    "file": "/assets/jukechan/front_bangs_gear.webp",
+    "width": 481,
+    "height": 392
+  },
+  "side_lock_L": {
+    "file": "/assets/jukechan/side_lock_L.webp",
+    "width": 156,
+    "height": 650
+  },
+  "side_lock_R": {
+    "file": "/assets/jukechan/side_lock_R.webp",
+    "width": 155,
+    "height": 650
+  },
+  "ahoge": {
+    "file": "/assets/jukechan/ahoge.webp",
+    "width": 318,
+    "height": 350
+  },
+  "eye_sclera_L": {
+    "file": "/assets/jukechan/eye_sclera_L.webp",
+    "width": 133,
+    "height": 97
+  },
+  "eye_sclera_R": {
+    "file": "/assets/jukechan/eye_sclera_R.webp",
+    "width": 133,
+    "height": 97
+  },
+  "eye_iris_L": {
+    "file": "/assets/jukechan/eye_iris_L.webp",
+    "width": 66,
+    "height": 82
+  },
+  "eye_iris_R": {
+    "file": "/assets/jukechan/eye_iris_R.webp",
+    "width": 66,
+    "height": 82
+  },
+  "eyes_happy": {
+    "file": "/assets/jukechan/eyes_happy.webp",
+    "width": 334,
+    "height": 49
+  },
+  "eyes_closed": {
+    "file": "/assets/jukechan/eyes_closed.webp",
+    "width": 330,
+    "height": 39
+  },
+  "eyes_half": {
+    "file": "/assets/jukechan/eyes_half.webp",
+    "width": 346,
+    "height": 81
+  },
+  "eyes_teary": {
+    "file": "/assets/jukechan/eyes_teary.webp",
+    "width": 352,
+    "height": 106
+  },
+  "brows_neutral": {
+    "file": "/assets/jukechan/brows_neutral.webp",
+    "width": 304,
+    "height": 28
+  },
+  "brows_happy": {
+    "file": "/assets/jukechan/brows_happy.webp",
+    "width": 297,
+    "height": 39
+  },
+  "brows_angry": {
+    "file": "/assets/jukechan/brows_angry.webp",
+    "width": 280,
+    "height": 56
+  },
+  "brows_sad": {
+    "file": "/assets/jukechan/brows_sad.webp",
+    "width": 290,
+    "height": 43
+  },
+  "cheek_pout": {
+    "file": "/assets/jukechan/cheek_pout.webp",
+    "width": 308,
+    "height": 206
+  },
+  "eye_fx_heart": {
+    "file": "/assets/jukechan/eye_fx_heart.webp",
+    "width": 72,
+    "height": 62
+  },
+  "eye_fx_star": {
+    "file": "/assets/jukechan/eye_fx_star.webp",
+    "width": 70,
+    "height": 83
+  },
+  "eye_fx_spiral": {
+    "file": "/assets/jukechan/eye_fx_spiral.webp",
+    "width": 72,
+    "height": 65
+  },
+  "mouth_smile": {
+    "file": "/assets/jukechan/mouth_smile.webp",
+    "width": 170,
+    "height": 44
+  },
+  "mouth_cat": {
+    "file": "/assets/jukechan/mouth_cat.webp",
+    "width": 198,
+    "height": 55
+  },
+  "mouth_open_a": {
+    "file": "/assets/jukechan/mouth_open_a.webp",
+    "width": 192,
+    "height": 142
+  },
+  "mouth_open_i": {
+    "file": "/assets/jukechan/mouth_open_i.webp",
+    "width": 200,
+    "height": 112
+  },
+  "mouth_open_o": {
+    "file": "/assets/jukechan/mouth_open_o.webp",
+    "width": 106,
+    "height": 124
+  },
+  "mouth_pout": {
+    "file": "/assets/jukechan/mouth_pout.webp",
+    "width": 141,
+    "height": 61
+  },
+  "arm_relaxed_L": {
+    "file": "/assets/jukechan/arm_relaxed_L.webp",
+    "width": 193,
+    "height": 612
+  },
+  "arm_relaxed_R": {
+    "file": "/assets/jukechan/arm_relaxed_R.webp",
+    "width": 193,
+    "height": 612
+  },
+  "arm_hold_earcup": {
+    "file": "/assets/jukechan/arm_hold_earcup.webp",
+    "width": 268,
+    "height": 582
+  },
+  "arm_peace": {
+    "file": "/assets/jukechan/arm_peace.webp",
+    "width": 352,
+    "height": 573
+  },
+  "arm_wave": {
+    "file": "/assets/jukechan/arm_wave.webp",
+    "width": 273,
+    "height": 700
+  },
+  "arm_thumbs_up": {
+    "file": "/assets/jukechan/arm_thumbs_up.webp",
+    "width": 279,
+    "height": 700
+  },
+  "arm_crossed_pout": {
+    "file": "/assets/jukechan/arm_crossed_pout.webp",
+    "width": 539,
+    "height": 415
+  },
+  "arm_clasped_sad": {
+    "file": "/assets/jukechan/arm_clasped_sad.webp",
+    "width": 400,
+    "height": 299
+  },
+  "arm_heart_hands": {
+    "file": "/assets/jukechan/arm_heart_hands.webp",
+    "width": 466,
+    "height": 294
+  },
+  "arm_hold_mic": {
+    "file": "/assets/jukechan/arm_hold_mic.webp",
+    "width": 366,
+    "height": 489
+  },
+  "arm_clap": {
+    "file": "/assets/jukechan/arm_clap.webp",
+    "width": 324,
+    "height": 245
+  },
+  "arm_surprised_up": {
+    "file": "/assets/jukechan/arm_surprised_up.webp",
+    "width": 482,
+    "height": 312
+  },
+  "arm_air_guitar": {
+    "file": "/assets/jukechan/arm_air_guitar.webp",
+    "width": 430,
+    "height": 322
+  },
+  "arm_fan_hot": {
+    "file": "/assets/jukechan/arm_fan_hot.webp",
+    "width": 346,
+    "height": 270
+  }
+}

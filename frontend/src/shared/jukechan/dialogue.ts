@@ -16,6 +16,7 @@ export type DialogueCategory =
   | "asleep"
   | "wakeUp"
   | "skipTrack"
+  | "vibeCheckSkip"
   | "memberJoin"
   | "reactFire"
   | "reactHeart"
@@ -155,6 +156,20 @@ export const JUKECHAN_DIALOGUE_BANK: Record<DialogueCategory, DialogueLine[]> = 
     {
       text: "Zzzrt! Switching records—jumping straight to the next song, everyone! 🎧⚡",
       lyric: "\"Fast-forward across the playlist!\"",
+    },
+  ],
+  vibeCheckSkip: [
+    {
+      text: "Crowd Vibe Check! Ruangan pengen ganti suasana, lanjut ke lagu berikutnya~ ⏭️✨",
+      lyric: "\"Fresh vibe spin for the whole room!\"",
+    },
+    {
+      text: "Ganti frekuensi dulu ya~ Juke-chan putar vibe baru biar makin seru! 🎧🔄",
+      lyric: "\"Tuning the booth to match the crowd's mood!\"",
+    },
+    {
+      text: "Mood ruangan berubah! Langsung meluncur ke track berikutnya, tetap santai~ ✨🎵",
+      lyric: "\"Smooth transition to the next groove~\"",
     },
   ],
   memberJoin: [

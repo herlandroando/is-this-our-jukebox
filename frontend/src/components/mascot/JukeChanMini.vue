@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useId } from "vue";
 import { useJukeChanMood } from "../../shared/useJukeChanMood.ts";
+import { jukeChanRenderMode } from "../../shared/jukechan/renderMode.ts";
 
 defineProps<{
   sizeClasses: string;
@@ -37,7 +38,15 @@ function handleMiniTap(ev: MouseEvent) {
     :title="`Juke-chan (${currentMood.badge}) - Tap to say hi!`"
     @click="handleMiniTap"
   >
+    <img
+      v-if="jukeChanRenderMode === 'live2d'"
+      src="/assets/jukechan/mini_avatar.webp"
+      alt="Juke-chan"
+      class="w-full h-full object-cover pointer-events-none select-none"
+      draggable="false"
+    />
     <svg
+      v-else
       viewBox="85 52 230 230"
       class="w-full h-full transform scale-125 translate-y-1.5 pointer-events-none"
       xmlns="http://www.w3.org/2000/svg"

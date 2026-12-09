@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import type { MemberRole, QueueTrack } from "../../../shared/types.ts";
+import { computed } from "vue";
+import type { MemberRole, QueueTrack, SearchResult } from "../../../shared/types.ts";
+import { useFavorites } from "../../../shared/useFavorites.ts";
+import { useOfficeLibrary } from "../../../shared/useOfficeLibrary.ts";
+import { jukeboxClient } from "../../../shared/ws.ts";
+import type { CatalogLibrarySection } from "../../CatalogView.vue";
 import QueueCard from "../../QueueCard.vue";
 import UiIcon from "../../UiIcon.vue";
 
 const props = defineProps<{
   queue: QueueTrack[];
+  nickname?: string;
   activeListeners: number;
   headphoneCount: number;
   myRole: MemberRole;
@@ -13,10 +19,51 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "openCatalog", query?: string): void;
+  (e: "openCatalogSection", section: CatalogLibrarySection): void;
   (e: "upvote", queueId: string): void;
   (e: "removeVote", queueId: string): void;
   (e: "removeTrack", queueId: string): void;
 }>();
+
+const { favorites } = useFavorites();
+const { customPlaylists, autoMixes } = useOfficeLibrary();
+const isListener = computed(() => props.myRole === "listener");
+
+const quickResumeTracks = computed<SearchResult[]>(() => {
+  const history = jukeboxClient.state.value?.history || [];
+  const merged: SearchResult[] = [];
+  const seen = new Set<string>();
+  const nowId = jukeboxClient.state.value?.nowPlaying?.id;
+  if (nowId) seen.add(nowId);
+
+  for (const item of [...favorites.value, ...history]) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    merged.push({
+      id: item.id,
+      provider: item.provider,
+      permalink: item.permalink,
+      title: item.title,
+      artist: item.artist,
+      thumbnail: item.thumbnail || "",
+      duration: item.duration || 0,
+    });
+    if (merged.length >= 2) break;
+  }
+  return merged;
+});
+
+const featuredPlaylist = computed(() => customPlaylists.value[0] || autoMixes.value[0] || null);
+
+function quickQueueTrack(track: SearchResult) {
+  if (isListener.value) return;
+  jukeboxClient.send({
+    type: "requestTrack",
+    track,
+    nickname: props.nickname || "Coworker",
+  });
+  jukeboxClient.addToast(`Queued "${track.title}"`, "success");
+}
 </script>
 
 <template>
@@ -78,15 +125,51 @@ const emit = defineEmits<{
           </p>
         </div>
 
-        <div class="flex items-center gap-2 pt-1">
+        <div class="flex items-center gap-2 pt-1 flex-wrap justify-center">
           <button class="btn-primary text-xs px-3.5 py-1.5 cursor-pointer" @click="emit('openCatalog', '')">
             <UiIcon name="search" :size="12" :strokeWidth="2.2" />
             <span>Search Music</span>
           </button>
-          <button class="btn-secondary text-xs px-3.5 py-1.5 cursor-pointer" @click="emit('openCatalog', '')">
-            <UiIcon name="sparkles" :size="12" />
-            <span>Catalog</span>
+          <button class="btn-secondary text-xs px-3.5 py-1.5 cursor-pointer" @click="emit('openCatalogSection', 'playlists')">
+            <UiIcon name="list-music" :size="12" />
+            <span>Playlists</span>
           </button>
+          <button class="btn-secondary text-xs px-3.5 py-1.5 cursor-pointer" @click="emit('openCatalogSection', 'recents')">
+            <UiIcon name="clock" :size="12" />
+            <span>Recents</span>
+          </button>
+        </div>
+
+        <div
+          v-if="!isListener && (quickResumeTracks.length > 0 || featuredPlaylist)"
+          class="w-full pt-3 mt-1 border-t border-white/10 flex flex-col gap-2 text-left"
+        >
+          <button
+            v-if="featuredPlaylist && featuredPlaylist.tracks.length > 0"
+            type="button"
+            class="w-full min-h-[36px] px-3 rounded-lg bg-[#00f0ff]/15 border border-[#00f0ff]/40 text-[#00f0ff] font-display text-xs font-bold uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+            @click="jukeboxClient.requestPlaylist(featuredPlaylist.tracks, { playlistTitle: featuredPlaylist.name, shuffle: true, nickname: props.nickname })"
+          >
+            <UiIcon name="shuffle" :size="12" />
+            <span class="truncate">Spin {{ featuredPlaylist.name }}</span>
+          </button>
+
+          <div v-if="quickResumeTracks.length > 0" class="flex flex-col gap-1.5">
+            <button
+              v-for="t in quickResumeTracks"
+              :key="t.id"
+              type="button"
+              class="w-full p-2 rounded-lg bg-[#090b10] border border-white/15 flex items-center gap-2 text-left cursor-pointer"
+              @click="quickQueueTrack(t)"
+            >
+              <img v-if="t.thumbnail" :src="t.thumbnail" alt="" class="w-8 h-8 rounded object-cover shrink-0" />
+              <div class="flex-1 min-w-0">
+                <div class="text-xs font-bold text-white truncate">{{ t.title }}</div>
+                <div class="text-[10px] text-[#9ba3b8] truncate">{{ t.artist }}</div>
+              </div>
+              <UiIcon name="plus" :size="13" class="text-[#d4ff00] shrink-0" />
+            </button>
+          </div>
         </div>
       </div>
 

@@ -1,0 +1,78 @@
+[
+  {
+    "version": "2.2.0",
+    "date": "2026-12-09",
+    "title": "Live Stage Mic, Rich Chat Media & Playlist Import",
+    "summary": "Real-time WebRTC Live Stage Mic, GIFs, ephemeral voice notes & images in room chat, and direct YouTube/SoundCloud playlist URL import.",
+    "highlights": [
+      {
+        "category": "feature",
+        "text": "Live Stage Mic: Hop on the WebRTC voice stage with up to 4 simultaneous speakers, raw/clean mic mode, listener count, and Host/DJ stage lock."
+      },
+      {
+        "category": "feature",
+        "text": "Rich Room Chat Media: Send GIFs from the Room GIF Vault or Klipy/Giphy search, record ephemeral voice notes (up to 22s), and share compressed ephemeral images."
+      },
+      {
+        "category": "feature",
+        "text": "Playlist URL Import: Paste a YouTube or SoundCloud playlist URL into Search to preview and queue tracks directly."
+      },
+      {
+        "category": "improvement",
+        "text": "Added toggleable chat notification chimes for incoming room messages."
+      }
+    ]
+  },
+  {
+    "version": "2.1.0",
+    "date": "2026-11-30",
+    "title": "Office Playlists, Auto-Mixes & Live Changelog",
+    "summary": "Shared & auto-generated Office Playlists, Auto-DJ Station Mode, synced Room Favorites, enriched Recently Played, and automatic client reload on updates.",
+    "highlights": [
+      {
+        "category": "feature",
+        "text": "Shared & Collaborative Office Playlists persisted in SQLite so the Host, Co-DJs, and coworkers can curate, shuffle, and queue team mixes together."
+      },
+      {
+        "category": "feature",
+        "text": "7 Live Auto-Generated Office Mixes (Heavy Rotation, Freshly Played, Office Loved, Lo-Fi Focus, Hype, City Pop Groove, Late-Shift Feels) plus an on-demand Mix Builder."
+      },
+      {
+        "category": "feature",
+        "text": "Auto-DJ Station Mode: Host and Co-DJs can pin any Office Playlist or Auto-Mix as the background radio source when the queue empties."
+      },
+      {
+        "category": "feature",
+        "text": "Automatic App Updates & What's New Changelog: Browsers detect new office builds automatically, reload cleanly without cutting active Host audio or minigames, and surface release notes."
+      },
+      {
+        "category": "improvement",
+        "text": "Refactored Catalog into a 4-tab Search & Library Hub (Discover, Playlists, Favorites, Recents) with My Favorites vs Office Loved sync and 1-tap + Playlist picker."
+      },
+      {
+        "category": "improvement",
+        "text": "Enriched Recently Played with Room History vs My Requests filters, relative timestamps, play counts, mood tags, and direct 1-tap re-queue on Host and Empty Queue views."
+      }
+    ]
+  },
+  {
+    "version": "2.0.0",
+    "date": "2026-04-01",
+    "title": "Urban Anime Broadcast HUD & Arcade V2",
+    "summary": "Standalone single-binary LAN jukebox with Juke-chan live stage, synchronized silent-disco headphones, 5-tier Romaji lyrics, and 4 multiplayer minigames.",
+    "highlights": [
+      {
+        "category": "feature",
+        "text": "Direct in-memory YouTube & SoundCloud audio streaming proxy with Silent Disco synchronized headphone listening and Karaoke Vocal Reducer DSP."
+      },
+      {
+        "category": "feature",
+        "text": "4 real-time multiplayer party minigames: Song Guess Trivia, Lyric Bomb, Beat Sprinter, and osu!mania 4K rhythm mode."
+      },
+      {
+        "category": "feature",
+        "text": "Democratic weighted upvoting, Room Guardrails, anonymous Vibe Check skip votes, and Juke-chan 60fps FFT-reactive mascot stage."
+      }
+    ]
+  }
+]

@@ -78,32 +78,32 @@ onBeforeUnmount(() => {
 
       <div class="card-content">
         <div v-if="currentRole === 'dj'" class="unlocked-state">
-          <h3>DJ Status Active!</h3>
-          <p>You have full remote playback controls and <strong>3x vote power</strong> enabled on this device.</p>
+          <h3>Co-DJ Status Active!</h3>
+          <p>Kamu aktif sebagai <strong>Co-DJ &amp; Room Curator</strong> dengan <strong>+3x Curator Vote</strong> untuk lagu teman.</p>
           <div class="perks-list">
             <div class="perk-item">
               <UiIcon name="check" :size="13" />
-              <span>Remote Play, Pause & Skip</span>
+              <span>Play, Pause &amp; Vocal Cut Karaoke</span>
             </div>
             <div class="perk-item">
               <UiIcon name="check" :size="13" />
-              <span>Audio seek scrubbing</span>
+              <span>Smart Skip &amp; hapus lagu request sendiri</span>
             </div>
             <div class="perk-item">
               <UiIcon name="check" :size="13" />
-              <span>+3 votes per upvote</span>
+              <span>+3x Curator Vote saat mendukung lagu teman</span>
             </div>
             <div class="perk-item">
               <UiIcon name="check" :size="13" />
-              <span>Remove tracks from queue</span>
+              <span>Lagu orang lain dijaga Vibe Check ruangan</span>
             </div>
           </div>
           <button class="btn-primary done-btn" @click="emit('close')">Got It</button>
         </div>
 
         <div v-else class="claim-state">
-          <h3>Unlock Office DJ Access</h3>
-          <p>Enter the room DJ passcode to unlock playback controls and boosted voting power.</p>
+          <h3>Unlock Co-DJ / Curator</h3>
+          <p>Masukkan passcode DJ ruangan untuk membuka Co-DJ Deck dan kekuatan Curator Vote.</p>
 
           <div class="input-group">
             <input
@@ -130,14 +130,14 @@ onBeforeUnmount(() => {
                 <UiIcon name="mic" :size="11" />
                 <span>DJ</span>
               </span>
-              <span>Remote controls + 3x vote weight</span>
+              <span>Co-DJ Deck + 3x Curator vote (lagu teman)</span>
             </div>
             <div class="role-stat">
               <span class="role-badge role-vip">
                 <UiIcon name="star-filled" :size="11" />
                 <span>VIP</span>
               </span>
-              <span>2x democratic vote weight</span>
+              <span>2x Curator vote untuk lagu teman</span>
             </div>
           </div>
         </div>

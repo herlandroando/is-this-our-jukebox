@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import type { MemberInfo, MemberRole } from "../shared/types.ts";
+import type { MemberInfo, MemberRole, RoomGuardrails } from "../shared/types.ts";
 import UiIcon, { type IconName } from "./UiIcon.vue";
 import { useFocusTrap } from "../shared/useFocusTrap.ts";
 
@@ -9,13 +9,53 @@ const props = defineProps<{
   members: MemberInfo[];
   currentClientId: string;
   isAdmin: boolean;
+  djPasscode?: string;
+  guardrails?: RoomGuardrails | null;
 }>();
 
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "setRole", clientId: string, role: MemberRole): void;
   (e: "setDjPasscode", passcode: string): void;
+  (e: "resetAllRoles"): void;
+  (e: "updateGuardrails", patch: Partial<RoomGuardrails>): void;
 }>();
+
+const activeGuardrails = computed<RoomGuardrails>(() => ({
+  maxDurationSec: props.guardrails?.maxDurationSec ?? 480,
+  maxPendingPerClient: props.guardrails?.maxPendingPerClient ?? 3,
+  duplicateCooldownCount: props.guardrails?.duplicateCooldownCount ?? 5,
+  vibeCheckQuorumPercent: props.guardrails?.vibeCheckQuorumPercent ?? 50,
+  fairTurnEnabled: props.guardrails?.fairTurnEnabled ?? true,
+}));
+
+const durationPresets = [
+  { label: "5m", value: 300 },
+  { label: "8m", value: 480 },
+  { label: "10m", value: 600 },
+  { label: "15m", value: 900 },
+  { label: "Off", value: 0 },
+];
+
+const pendingPresets = [
+  { label: "2", value: 2 },
+  { label: "3", value: 3 },
+  { label: "5", value: 5 },
+  { label: "Off", value: 0 },
+];
+
+const cooldownPresets = [
+  { label: "Off", value: 0 },
+  { label: "3", value: 3 },
+  { label: "5", value: 5 },
+  { label: "10", value: 10 },
+];
+
+const quorumPresets = [
+  { label: "40%", value: 40 },
+  { label: "50%", value: 50 },
+  { label: "60%", value: 60 },
+];
 
 const drawerRef = ref<HTMLElement | null>(null);
 useFocusTrap(drawerRef, () => props.isOpen);
@@ -122,7 +162,7 @@ onBeforeUnmount(() => {
               <UiIcon name="mic" :size="11" />
               <span>DJ</span>
             </span>
-            <span class="legend-desc">Player remote + <strong>3x vote</strong></span>
+            <span class="legend-desc">Co-DJ Deck + <strong>3x Curator vote</strong></span>
           </div>
           <div class="legend-item">
             <span class="role-badge role-vip">
@@ -152,7 +192,17 @@ onBeforeUnmount(() => {
       <section class="members-section">
         <div class="section-heading">
           <h4>Who's Online</h4>
-          <span v-if="isAdmin" class="hint">1-click to assign role</span>
+          <div v-if="isAdmin" class="flex items-center gap-2">
+            <span class="hint">1-click to assign role</span>
+            <button
+              type="button"
+              class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-[#090b10] text-[#ff5a79] border border-[#ff5a79]/40 hover:bg-[#ff5a79]/15 transition-colors cursor-pointer"
+              title="Reset all non-Host roles (DJ, VIP, Listener) back to Member"
+              @click="emit('resetAllRoles')"
+            >
+              Reset Semua Role
+            </button>
+          </div>
           <span v-else class="hint">Live room presence</span>
         </div>
 
@@ -230,15 +280,146 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
+      <!-- Room Guardrails & Fair Play -->
+      <section class="glass-panel p-3.5 flex flex-col gap-2.5 bg-[#161a25] rounded-xl border border-white/15">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-display font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
+            <UiIcon name="sliders" :size="12" class="text-[#00f0ff]" />
+            <span>Room Guardrails &amp; Fair Play</span>
+          </span>
+          <span class="text-[10px] font-mono text-[#9ba3b8]">
+            {{ isAdmin ? 'LIVE SETTINGS' : 'BERLAKU RATA' }}
+          </span>
+        </div>
+
+        <div v-if="isAdmin" class="flex flex-col gap-2 text-[11px]">
+          <!-- Max Duration -->
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[#9ba3b8] font-medium">Maks Durasi</span>
+            <div class="flex items-center gap-1 flex-wrap">
+              <button
+                v-for="p in durationPresets"
+                :key="p.value"
+                type="button"
+                class="px-2 py-0.5 rounded font-mono font-bold border transition-all cursor-pointer"
+                :class="
+                  activeGuardrails.maxDurationSec === p.value
+                    ? 'bg-[#d4ff00] text-[#090b10] border-white'
+                    : 'bg-[#090b10] text-[#9ba3b8] border-white/15 hover:text-white'
+                "
+                @click="emit('updateGuardrails', { maxDurationSec: p.value })"
+              >
+                {{ p.label }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Max Queue per Client -->
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[#9ba3b8] font-medium">Maks Antrean / Orang</span>
+            <div class="flex items-center gap-1 flex-wrap">
+              <button
+                v-for="p in pendingPresets"
+                :key="p.value"
+                type="button"
+                class="px-2 py-0.5 rounded font-mono font-bold border transition-all cursor-pointer"
+                :class="
+                  activeGuardrails.maxPendingPerClient === p.value
+                    ? 'bg-[#d4ff00] text-[#090b10] border-white'
+                    : 'bg-[#090b10] text-[#9ba3b8] border-white/15 hover:text-white'
+                "
+                @click="emit('updateGuardrails', { maxPendingPerClient: p.value })"
+              >
+                {{ p.label }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Anti-Repeat Cooldown -->
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[#9ba3b8] font-medium">Cooldown Duplikat</span>
+            <div class="flex items-center gap-1 flex-wrap">
+              <button
+                v-for="p in cooldownPresets"
+                :key="p.value"
+                type="button"
+                class="px-2 py-0.5 rounded font-mono font-bold border transition-all cursor-pointer"
+                :class="
+                  activeGuardrails.duplicateCooldownCount === p.value
+                    ? 'bg-[#00f0ff] text-[#090b10] border-white'
+                    : 'bg-[#090b10] text-[#9ba3b8] border-white/15 hover:text-white'
+                "
+                @click="emit('updateGuardrails', { duplicateCooldownCount: p.value })"
+              >
+                {{ p.label }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Vibe Check Quorum -->
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[#9ba3b8] font-medium">Kuorum Vibe Check</span>
+            <div class="flex items-center gap-1 flex-wrap">
+              <button
+                v-for="p in quorumPresets"
+                :key="p.value"
+                type="button"
+                class="px-2 py-0.5 rounded font-mono font-bold border transition-all cursor-pointer"
+                :class="
+                  activeGuardrails.vibeCheckQuorumPercent === p.value
+                    ? 'bg-[#00f0ff] text-[#090b10] border-white'
+                    : 'bg-[#090b10] text-[#9ba3b8] border-white/15 hover:text-white'
+                "
+                @click="emit('updateGuardrails', { vibeCheckQuorumPercent: p.value })"
+              >
+                {{ p.label }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Fair Turn Toggle -->
+          <div class="flex items-center justify-between gap-2 pt-0.5">
+            <span class="text-[#9ba3b8] font-medium">Fair Turn (Antrean Bergantian)</span>
+            <button
+              type="button"
+              class="px-2.5 py-0.5 rounded font-mono font-bold border transition-all cursor-pointer"
+              :class="
+                activeGuardrails.fairTurnEnabled
+                  ? 'bg-[#10b981] text-[#090b10] border-white'
+                  : 'bg-[#090b10] text-[#9ba3b8] border-white/15'
+              "
+              @click="emit('updateGuardrails', { fairTurnEnabled: !activeGuardrails.fairTurnEnabled })"
+            >
+              {{ activeGuardrails.fairTurnEnabled ? 'ON' : 'OFF' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-else class="flex flex-wrap gap-1.5 text-[10px] font-mono">
+          <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-[#d4ff00]">
+            Maks {{ activeGuardrails.maxDurationSec > 0 ? `${Math.round(activeGuardrails.maxDurationSec / 60)}m` : 'Bebas' }}
+          </span>
+          <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-[#00f0ff]">
+            Kuota {{ activeGuardrails.maxPendingPerClient > 0 ? `${activeGuardrails.maxPendingPerClient} lagu` : 'Bebas' }}
+          </span>
+          <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-[#10b981]">
+            Fair Turn {{ activeGuardrails.fairTurnEnabled ? 'ON' : 'OFF' }}
+          </span>
+          <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-white">
+            Vibe Check {{ activeGuardrails.vibeCheckQuorumPercent }}%
+          </span>
+        </div>
+      </section>
+
       <!-- DJ Passcode Settings (Host Only) -->
       <section v-if="isAdmin" class="passcode-section glass-panel">
         <div class="passcode-info">
           <h4>Room DJ Passcode</h4>
-          <p>Coworkers can enter this passcode on their phone to unlock DJ controls.</p>
+          <p>Coworkers can enter this passcode to unlock DJ controls (expires after 3h of inactivity, or resets if code changes).</p>
         </div>
 
         <div v-if="!isEditingPasscode" class="passcode-display-row">
-          <code class="passcode-pill glass-pill tabular-nums">office-dj</code>
+          <code class="passcode-pill glass-pill tabular-nums">{{ djPasscode || 'office-dj' }}</code>
           <button class="btn-secondary change-btn" @click="isEditingPasscode = true">Change Code</button>
         </div>
 

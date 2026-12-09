@@ -27,12 +27,17 @@ const hasVoted = computed(() => {
   );
 });
 
+const isOwnTrack = computed(() => {
+  const ownerId = props.track.requestedByClientId || props.track.voters?.[0]?.clientId;
+  return Boolean(ownerId && ownerId === props.currentClientId);
+});
+
 const canRemove = computed(() => {
-  return props.isAdmin || props.userRole === "dj" || props.userRole === "host";
+  return props.isAdmin || props.userRole === "host" || (props.userRole === "dj" && isOwnTrack.value);
 });
 
 const hasVipOrDjVote = computed(() => {
-  return props.track.voters?.some((v) => v.role === "dj" || v.role === "vip") || false;
+  return props.track.voters?.some((v) => v.weight > 1) || false;
 });
 
 const votersTooltip = computed(() => {
@@ -141,7 +146,7 @@ const displayArtist = computed(() => {
       <button
         v-if="canRemove"
         class="btn-icon remove-btn"
-        title="Remove from queue (Host / DJ)"
+        :title="userRole === 'dj' && !isAdmin ? 'Remove your track from queue' : 'Remove from queue'"
         :aria-label="'Remove ' + track.title + ' from queue'"
         @click="emit('removeTrack', track.queueId)"
       >

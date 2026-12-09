@@ -8,8 +8,9 @@ import YouTubeAuthModal from "../components/auth/YouTubeAuthModal.vue";
 import AudioEngine from "../components/AudioEngine.vue";
 import Visualizer from "../components/Visualizer.vue";
 import QueueCard from "../components/QueueCard.vue";
-import CatalogView from "../components/CatalogView.vue";
+import CatalogView, { type CatalogLibrarySection } from "../components/CatalogView.vue";
 import LyricsView from "../components/LyricsView.vue";
+import PlaylistPickerPopover from "../components/library/PlaylistPickerPopover.vue";
 import QrPanel from "../components/QrPanel.vue";
 import MemberDrawer from "../components/MemberDrawer.vue";
 import UiIcon from "../components/UiIcon.vue";
@@ -26,6 +27,8 @@ import { useJukeChanMood } from "../shared/useJukeChanMood.ts";
 import { setSharedAnalyser, setPlaybackSync } from "../shared/jukechan/beatDriver.ts";
 import { usePlaybackProgress } from "../shared/usePlaybackProgress.ts";
 import { useFavorites } from "../shared/useFavorites.ts";
+import { useOfficeLibrary } from "../shared/useOfficeLibrary.ts";
+import { useAppUpdater } from "../shared/useAppUpdater.ts";
 import { SHOW_OSU_MODE } from "../shared/config.ts";
 import TriviaHostSetupModal from "../components/trivia/TriviaHostSetupModal.vue";
 import TriviaModal from "../components/trivia/TriviaModal.vue";
@@ -33,7 +36,7 @@ import LyricBombModal from "../components/lyricbomb/LyricBombModal.vue";
 import BeatSprinterModal from "../components/beatsprinter/BeatSprinterModal.vue";
 import PersonaGameHubModal from "../components/persona/PersonaGameHubModal.vue";
 import ChatLogView from "../components/chat/ChatLogView.vue";
-import type { MemberRole, TriviaGameSettings } from "../shared/types.ts";
+import type { MemberRole, QueueTrack, SearchResult, TriviaGameSettings } from "../shared/types.ts";
 
 const route = useRoute();
 
@@ -176,6 +179,7 @@ function onCreateTriviaGame(settings: TriviaGameSettings) {
 }
 
 const prefillCatalogQuery = ref("");
+const prefillCatalogSection = ref<CatalogLibrarySection>("discover");
 const analyserNode = ref<AnalyserNode | null>(null);
 const clientUrl = ref("");
 const lanUrl = ref("");
@@ -184,6 +188,30 @@ const tunnelMode = ref("off");
 const hostNickname = ref("Host DJ");
 
 const { isFavorite, toggleFavorite } = useFavorites();
+const {
+  customPlaylists,
+  autoMixes,
+  autoDjPlaylistId,
+  refreshPlaylists,
+  formatRelativeTime,
+} = useOfficeLibrary();
+
+const {
+  appVersion,
+  clientBuildId,
+  hasUnreadChangelog,
+  openChangelog,
+} = useAppUpdater();
+
+const hostPickerTrack = ref<SearchResult | null>(null);
+const hostPickerAnchor = ref<HTMLElement | null>(null);
+const isHostPickerOpen = ref(false);
+
+function openHostPlaylistPicker(track: SearchResult, event: MouseEvent) {
+  hostPickerTrack.value = track;
+  hostPickerAnchor.value = event.currentTarget as HTMLElement;
+  isHostPickerOpen.value = true;
+}
 
 const crossfadeEnabled = ref(localStorage.getItem("jukebox_crossfade_enabled") !== "false");
 const crossfadeDuration = ref(Number(localStorage.getItem("jukebox_crossfade_duration")) || 4);
@@ -218,6 +246,9 @@ const members = computed(() => state.value?.members ?? []);
 const headphoneCount = computed(() => members.value.filter((m) => m.isListening).length);
 const status = computed(() => jukeboxClient.status.value);
 const currentClientId = computed(() => jukeboxClient.clientId.value);
+const guardrails = computed(() => state.value?.guardrails ?? null);
+const vibeCheck = computed(() => state.value?.vibeCheck ?? null);
+const hasVibeCheckVoted = computed(() => jukeboxClient.hasVibeCheckVoted.value);
 
 const {
   currentTime,
@@ -244,6 +275,7 @@ const {
   onComboSurge,
   onMemberJoined,
   onTrackSkipped,
+  onVibeCheckSkipped,
   onTabSwitch,
   onTrackRequested,
   onTrackUpvoted,
@@ -320,6 +352,7 @@ bindModalToStack(isLyricBombModalOpen, "host-lyricbomb");
 bindModalToStack(isBeatSprinterModalOpen, "host-beatsprinter");
 
 let unregisterSearch: (() => void) | null = null;
+let unsubscribeVibeCheck: (() => void) | null = null;
 function onExternalOpenChat() {
   selectChannel("chat");
 }
@@ -392,6 +425,9 @@ watch(analyserNode, (node) => {
 onMounted(async () => {
   startIdleLoop();
   window.addEventListener("keydown", handleGlobalKeydown);
+  unsubscribeVibeCheck = jukeboxClient.onVibeCheckSkipped(() => {
+    onVibeCheckSkipped();
+  });
   if (token.value) {
     jukeboxClient.setToken(token.value);
   }
@@ -431,6 +467,10 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   stopIdleLoop();
   window.removeEventListener("keydown", handleGlobalKeydown);
+  if (unsubscribeVibeCheck) {
+    unsubscribeVibeCheck();
+    unsubscribeVibeCheck = null;
+  }
 });
 
 watch(
@@ -530,9 +570,59 @@ function onSetDjPasscode(passcode: string) {
   jukeboxClient.setDjPasscode(passcode);
 }
 
-function reRequestTrack(title: string, artist: string) {
-  prefillCatalogQuery.value = `${title} ${artist}`;
+function onResetAllRoles() {
+  jukeboxClient.resetAllRoles();
+}
+
+function onUpdateGuardrails(patch: Partial<import("../shared/types.ts").RoomGuardrails>) {
+  jukeboxClient.updateGuardrails(patch);
+}
+
+function toggleVibeCheck() {
+  jukeboxClient.toggleVibeCheck();
+}
+
+const activeRoomTrackIds = computed(() => {
+  const ids = new Set<string>();
+  if (nowPlaying.value?.id) ids.add(nowPlaying.value.id);
+  for (const t of queue.value) ids.add(t.id);
+  return ids;
+});
+
+function queueRecentTrack(item: QueueTrack) {
+  jukeboxClient.send({
+    type: "requestTrack",
+    track: {
+      id: item.id,
+      provider: item.provider,
+      permalink: item.permalink,
+      title: item.title,
+      artist: item.artist,
+      thumbnail: item.thumbnail,
+      duration: item.duration,
+    },
+    nickname: hostNickname.value,
+  });
+  jukeboxClient.addToast(`Queued "${item.title}"`, "success");
+}
+
+function openCatalogSection(section: CatalogLibrarySection) {
+  prefillCatalogQuery.value = "";
+  prefillCatalogSection.value = section;
   selectChannel("catalog");
+}
+
+function saveHistoryAsPlaylist() {
+  if (history.value.length === 0) return;
+  jukeboxClient.createOfficePlaylist({
+    name: `Room Rewind (${new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" })})`,
+    description: "Saved directly from Host Recently Played history.",
+    icon: "clock",
+    accentColor: "cyan",
+    isCollaborative: true,
+    sourceType: "manual",
+    tracks: history.value,
+  });
 }
 
 const isSurging = ref(false);
@@ -580,7 +670,18 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="font-display text-sm sm:text-base font-bold tracking-wide text-white leading-tight uppercase flex items-center gap-1.5">
               <span>ISTHISOURJUKEBOX</span>
-              <span class="px-1.5 py-0.5 rounded bg-[#d4ff00] text-[#090b10] font-mono font-extrabold text-[10px]">V2</span>
+              <button
+                type="button"
+                class="relative px-1.5 py-0.5 rounded bg-[#d4ff00] hover:bg-white text-[#090b10] font-mono font-extrabold text-[10px] cursor-pointer transition-colors"
+                title="View Changelog & What's New"
+                @click="openChangelog"
+              >
+                <span>v{{ appVersion }}</span>
+                <span
+                  v-if="hasUnreadChangelog"
+                  class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#00f0ff] border border-[#090b10]"
+                ></span>
+              </button>
             </h1>
 
             <span class="px-2 py-0.5 rounded bg-[#ffb800] text-[#090b10] border border-white/80 font-display text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
@@ -617,7 +718,7 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
 
       <!-- Right: Host Broadcast Action Deck -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
-        <ReactionDock :compact="true" class="hidden xl:flex" @openChat="selectChannel('chat')" />
+        <ReactionDock :compact="true" class="hidden 2xl:flex" @openChat="selectChannel('chat')" />
 
         <!-- Stage Focus / TV Mode Toggle -->
         <button
@@ -747,7 +848,12 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
           class="shrink-0"
           :track="nowPlaying"
           :isPlaying="isPlaying"
+          :isHost="true"
           :isDjOrHost="true"
+          :userRole="'host'"
+          :currentClientId="currentClientId"
+          :vibeCheck="vibeCheck"
+          :hasVibeCheckVoted="hasVibeCheckVoted"
           :karaokeEnabled="karaokeEnabled"
           :karaokeLevel="karaokeLevel"
           :volume="volume"
@@ -763,6 +869,7 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
           @seek="seekTo"
           @togglePlay="togglePlay"
           @skip="skip"
+          @toggleVibeCheck="toggleVibeCheck"
           @toggleKaraoke="toggleKaraoke"
           @setKaraokeLevel="setKaraokeLevel"
           @updateVolume="updateVolume"
@@ -1076,21 +1183,40 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
                 v-if="history.length > 0"
                 class="bg-[#161a25] border border-white/15 rounded-xl p-4 flex flex-col gap-3"
               >
-                <div class="flex items-center justify-between border-b border-white/10 pb-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap border-b border-white/10 pb-2.5">
                   <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-[#00f0ff]"></span>
                     <h3 class="font-display text-xs sm:text-sm font-bold uppercase tracking-wider text-white">
                       RECENTLY PLAYED
                     </h3>
+                    <span class="text-[10px] font-mono font-bold text-[#00f0ff] uppercase tabular-nums">
+                      {{ history.length }} TRACKS
+                    </span>
                   </div>
-                  <span class="text-[10px] font-mono font-bold text-[#00f0ff] uppercase">
-                    {{ history.length }} TRACKS
-                  </span>
+
+                  <div class="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      class="px-2 py-1 rounded bg-[#090b10] border border-white/15 hover:border-[#ffb800] text-[10px] font-display font-bold uppercase text-[#ffb800] flex items-center gap-1 cursor-pointer"
+                      title="Save recent tracks into an Office Playlist"
+                      @click="saveHistoryAsPlaylist"
+                    >
+                      <UiIcon name="folder-plus" :size="11" />
+                      <span>Save Playlist</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="px-2 py-1 rounded bg-[#090b10] border border-white/15 hover:border-[#00f0ff] text-[10px] font-display font-bold uppercase text-[#00f0ff] cursor-pointer"
+                      @click="openCatalogSection('recents')"
+                    >
+                      Full History →
+                    </button>
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
                   <div
-                    v-for="item in history.slice(0, 6)"
+                    v-for="item in history.slice(0, 8)"
                     :key="item.queueId"
                     class="bg-[#090b10] border border-white/15 hover:border-[#d4ff00]/60 rounded-lg p-2 flex items-center gap-2.5 transition-all"
                   >
@@ -1102,16 +1228,38 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
                     </div>
                     <div class="flex-1 min-w-0 flex flex-col">
                       <span class="text-xs font-bold text-white truncate" :title="item.title">{{ item.title }}</span>
-                      <span class="text-[10px] font-mono text-[#9ba3b8] truncate">{{ item.artist }}</span>
+                      <span class="text-[10px] font-mono text-[#9ba3b8] truncate">
+                        {{ item.artist }} · {{ formatRelativeTime(item.requestedAt) }}
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      class="w-7 h-7 rounded bg-[#d4ff00] hover:bg-white text-[#090b10] flex items-center justify-center font-bold cursor-pointer active:scale-90 shrink-0"
-                      title="Replay / search in catalog"
-                      @click="reRequestTrack(item.title, item.artist)"
-                    >
-                      <UiIcon name="plus" :size="13" />
-                    </button>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        class="w-7 h-7 rounded border flex items-center justify-center cursor-pointer"
+                        :class="isFavorite(item.id) ? 'bg-[#ffb800] text-[#090b10] border-white' : 'bg-[#161a25] border-white/15 text-[#9ba3b8] hover:text-[#ffb800]'"
+                        title="Save to Favorites"
+                        @click="toggleFavorite(item)"
+                      >
+                        <UiIcon :name="isFavorite(item.id) ? 'star-filled' : 'star'" :size="11" />
+                      </button>
+                      <button
+                        type="button"
+                        class="w-7 h-7 rounded bg-[#161a25] border border-white/15 text-[#9ba3b8] hover:text-[#00f0ff] flex items-center justify-center cursor-pointer"
+                        title="Add to Office Playlist"
+                        @click="(e) => openHostPlaylistPicker(item, e)"
+                      >
+                        <UiIcon name="folder-plus" :size="11" />
+                      </button>
+                      <button
+                        type="button"
+                        class="w-7 h-7 rounded flex items-center justify-center font-bold cursor-pointer active:scale-90 shrink-0 border"
+                        :class="activeRoomTrackIds.has(item.id) ? 'bg-[#10b981] text-[#090b10] border-white' : 'bg-[#d4ff00] hover:bg-white text-[#090b10] border-white'"
+                        :title="activeRoomTrackIds.has(item.id) ? 'Already in room queue' : 'Queue again immediately'"
+                        @click="queueRecentTrack(item)"
+                      >
+                        <UiIcon :name="activeRoomTrackIds.has(item.id) ? 'check' : 'plus'" :size="13" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1121,8 +1269,8 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
           <!-- 2. CATALOG OVERLAY -->
           <PersonaOverlayPanel
             v-else-if="activeOverlay === 'catalog'"
-            title="CATALOG // SEARCH MUSIC"
-            subtitle="YOUTUBE & SOUNDCLOUD"
+            title="CATALOG // SEARCH & LIBRARY"
+            subtitle="SEARCH, OFFICE PLAYLISTS, FAVORITES & RECENTS"
             icon="sparkles"
             color="cyan"
             class="h-full min-h-0"
@@ -1133,6 +1281,7 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
               :nickname="hostNickname"
               :nowPlaying="nowPlaying"
               :initialQuery="prefillCatalogQuery"
+              :initialSection="prefillCatalogSection"
               @requestTrack="handleTrackRequested"
             />
           </PersonaOverlayPanel>
@@ -1196,29 +1345,57 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
           >
             <div class="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-3.5">
               <!-- Card 1: Auto-Radio DJ -->
-              <div class="bg-[#161a25] border border-white/18 rounded-xl p-4 flex items-center justify-between gap-4 shadow-[3px_3px_0px_#000]">
-                <div class="flex flex-col gap-1">
-                  <div class="flex items-center gap-2">
-                    <span class="px-1.5 py-0.5 rounded bg-[#d4ff00] text-[#090b10] text-[9px] font-mono font-bold uppercase">AI DJ</span>
-                    <span class="font-display text-sm font-bold uppercase text-white">AUTO-RADIO DJ</span>
+              <div class="bg-[#161a25] border border-white/18 rounded-xl p-4 flex flex-col gap-3 shadow-[3px_3px_0px_#000]">
+                <div class="flex items-center justify-between gap-4">
+                  <div class="flex flex-col gap-1">
+                    <div class="flex items-center gap-2">
+                      <span class="px-1.5 py-0.5 rounded bg-[#d4ff00] text-[#090b10] text-[9px] font-mono font-bold uppercase">AI DJ</span>
+                      <span class="font-display text-sm font-bold uppercase text-white">AUTO-RADIO DJ</span>
+                    </div>
+                    <span class="text-xs text-[#9ba3b8]">
+                      Automatically queues recommended tracks or spins a pinned Office Playlist when the queue runs empty.
+                    </span>
                   </div>
-                  <span class="text-xs text-[#9ba3b8]">
-                    Automatically queues similar recommended songs whenever the playlist runs empty.
-                  </span>
+
+                  <button
+                    type="button"
+                    class="h-9 px-4 rounded-lg border font-display font-bold text-xs uppercase tracking-wider cursor-pointer active:scale-95 transition-all shrink-0"
+                    :class="
+                      autoDjEnabled
+                        ? 'bg-[#d4ff00] text-[#090b10] border-white'
+                        : 'bg-[#090b10] text-[#9ba3b8] border-white/25 hover:text-white'
+                    "
+                    @click="toggleAutoDj"
+                  >
+                    {{ autoDjEnabled ? 'ENABLED' : 'DISABLED' }}
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  class="h-9 px-4 rounded-lg border font-display font-bold text-xs uppercase tracking-wider cursor-pointer active:scale-95 transition-all shrink-0"
-                  :class="
-                    autoDjEnabled
-                      ? 'bg-[#d4ff00] text-[#090b10] border-white'
-                      : 'bg-[#090b10] text-[#9ba3b8] border-white/25 hover:text-white'
-                  "
-                  @click="toggleAutoDj"
-                >
-                  {{ autoDjEnabled ? 'ENABLED' : 'DISABLED' }}
-                </button>
+                <div class="pt-2.5 border-t border-white/10 flex items-center justify-between gap-3 flex-wrap">
+                  <div class="flex items-center gap-1.5 text-xs font-mono font-bold text-[#00f0ff] uppercase">
+                    <UiIcon name="pin" :size="12" />
+                    <span>STATION SOURCE:</span>
+                  </div>
+
+                  <select
+                    :value="autoDjPlaylistId || ''"
+                    class="flex-1 min-w-[200px] max-w-xs h-9 px-2.5 rounded-lg bg-[#090b10] border border-white/20 focus:border-[#d4ff00] text-xs font-medium text-white outline-none cursor-pointer"
+                    @focus="customPlaylists.length === 0 && autoMixes.length === 0 && refreshPlaylists()"
+                    @change="(e) => jukeboxClient.setAutoDjSource((e.target as HTMLSelectElement).value || null)"
+                  >
+                    <option value="">Smart Room Radio (Related Tracks)</option>
+                    <optgroup v-if="customPlaylists.length > 0" label="Saved Office Playlists">
+                      <option v-for="pl in customPlaylists" :key="pl.id" :value="pl.id">
+                        {{ pl.name }} ({{ pl.trackCount }} {{ pl.trackCount === 1 ? "track" : "tracks" }})
+                      </option>
+                    </optgroup>
+                    <optgroup v-if="autoMixes.length > 0" label="Auto-Generated Office Mixes">
+                      <option v-for="mix in autoMixes" :key="mix.id" :value="mix.id">
+                        {{ mix.name }} ({{ mix.trackCount }} {{ mix.trackCount === 1 ? "track" : "tracks" }})
+                      </option>
+                    </optgroup>
+                  </select>
+                </div>
               </div>
 
               <!-- Card 2: Karaoke DSP Mode & Vocal Cut Slider -->
@@ -1395,6 +1572,41 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
                   </button>
                 </div>
               </div>
+
+              <!-- Card 6: System Version, Changelog & Push Client Reload -->
+              <div class="bg-[#161a25] border border-white/18 rounded-xl p-4 flex items-center justify-between gap-4 flex-wrap shadow-[3px_3px_0px_#000]">
+                <div class="flex flex-col gap-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-1.5 py-0.5 rounded bg-[#d4ff00] text-[#090b10] text-[9px] font-mono font-bold uppercase">
+                      v{{ appVersion }}
+                    </span>
+                    <span class="font-display text-sm font-bold uppercase text-white">
+                      SYSTEM VERSION & CLIENT RELOAD
+                    </span>
+                  </div>
+                  <span class="text-xs text-[#9ba3b8] font-mono truncate">
+                    BUILD {{ clientBuildId }} · {{ members.length || activeListeners }} online browsers
+                  </span>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button
+                    type="button"
+                    class="h-9 px-3 rounded-lg bg-[#090b10] hover:border-[#00f0ff] border border-white/20 text-xs font-display font-bold uppercase text-[#00f0ff] cursor-pointer"
+                    @click="openChangelog"
+                  >
+                    Changelog
+                  </button>
+                  <button
+                    type="button"
+                    class="h-9 px-3.5 rounded-lg bg-[#ffb800] hover:bg-white text-[#090b10] border border-white font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                    @click="jukeboxClient.forceReloadClients(`Updated to v${appVersion}`)"
+                  >
+                    <UiIcon name="refresh-cw" :size="13" />
+                    <span>Reload All Clients</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </PersonaOverlayPanel>
 
@@ -1425,15 +1637,20 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
       :members="members"
       :currentClientId="currentClientId"
       :isAdmin="true"
+      :djPasscode="jukeboxClient.djPasscode.value"
+      :guardrails="guardrails"
       @close="isMemberDrawerOpen = false"
       @setRole="onSetRole"
       @setDjPasscode="onSetDjPasscode"
+      @resetAllRoles="onResetAllRoles"
+      @updateGuardrails="onUpdateGuardrails"
     />
 
     <!-- Immersive Floating Reaction & Shoutout Stream Stage -->
     <ReactionOverlay
       positionClass="bottom-6 right-6"
       :currentClientId="currentClientId"
+      :isChatOpen="activeOverlay === 'chat'"
       @milestone="onMilestoneSurge"
       @openChat="selectChannel('chat')"
     />
@@ -1499,6 +1716,13 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
     <YouTubeAuthModal
       :isOpen="isYouTubeAuthModalOpen"
       @close="isYouTubeAuthModalOpen = false"
+    />
+
+    <PlaylistPickerPopover
+      :track="hostPickerTrack"
+      :anchorEl="hostPickerAnchor"
+      :isOpen="isHostPickerOpen"
+      @close="isHostPickerOpen = false"
     />
 
     <!-- Full-Screen Loading Overlay while preparing Guess the Song -->

@@ -15,9 +15,15 @@ const PENTATONIC_SCALE = [
 
 class ReactionSoundEngine {
   private ctx: AudioContext | null = null;
+  private lastChatNotifMs = 0;
   public isSoundEnabled = ref(
     typeof localStorage !== "undefined"
       ? localStorage.getItem("jukebox_reaction_sound") !== "false"
+      : true
+  );
+  public isChatSoundEnabled = ref(
+    typeof localStorage !== "undefined"
+      ? localStorage.getItem("jukebox_chat_sound") !== "false"
       : true
   );
 
@@ -35,6 +41,13 @@ class ReactionSoundEngine {
     return this.ctx;
   }
 
+  /**
+   * Warm up / unlock AudioContext on user gesture so incoming chat notifications can chime immediately.
+   */
+  public prime() {
+    this.getContext();
+  }
+
   public toggleSound() {
     this.isSoundEnabled.value = !this.isSoundEnabled.value;
     if (typeof localStorage !== "undefined") {
@@ -47,6 +60,59 @@ class ReactionSoundEngine {
     if (typeof localStorage !== "undefined") {
       localStorage.setItem("jukebox_reaction_sound", String(enabled));
     }
+  }
+
+  public toggleChatSound() {
+    this.isChatSoundEnabled.value = !this.isChatSoundEnabled.value;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("jukebox_chat_sound", String(this.isChatSoundEnabled.value));
+    }
+  }
+
+  public setChatSound(enabled: boolean) {
+    this.isChatSoundEnabled.value = enabled;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("jukebox_chat_sound", String(enabled));
+    }
+  }
+
+  /**
+   * Soft, crisp two-note chime for incoming chat notifications.
+   * Respects independent chat mute toggle and uses a 1.2s anti-spam cooldown.
+   */
+  public playChatNotif(isReplyToMe = false) {
+    if (!this.isChatSoundEnabled.value) return;
+
+    const nowMs = Date.now();
+    if (nowMs - this.lastChatNotifMs < 1200) return;
+    this.lastChatNotifMs = nowMs;
+
+    try {
+      const ctx = this.getContext();
+      if (!ctx || ctx.state === "suspended") return;
+
+      const now = ctx.currentTime;
+      const notes = isReplyToMe ? [783.99, 1046.5, 1318.51] : [659.25, 880.0]; // G5-C6-E6 for reply, E5-A5 for normal
+
+      notes.forEach((freq, idx) => {
+        const start = now + idx * 0.065;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, start);
+
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(isReplyToMe ? 0.095 : 0.075, start + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(start);
+        osc.stop(start + 0.24);
+      });
+    } catch {}
   }
 
   /**

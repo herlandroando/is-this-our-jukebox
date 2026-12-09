@@ -1,26 +1,101 @@
 import type { ServerWebSocket } from "bun";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { ClientMessage, MemberRole, ServerMessage, ServerState, ChatMessage } from "../types.ts";
 import { queueStore } from "../queue/store.ts";
-import { verifyAdminToken } from "../adminToken.ts";
+import { getServerBootId, verifyAdminToken } from "../adminToken.ts";
+import { APP_VERSION, BUILD_ID } from "../embedded.ts";
 import { triviaGameManager } from "../trivia/gameManager.ts";
 import { lyricBombGameManager } from "../lyricbomb/gameManager.ts";
 import { beatSprinterGameManager } from "../beatsprinter/gameManager.ts";
-import { jukeboxDb } from "../db.ts";
+import { jukeboxDb, ROLE_INACTIVITY_TTL_MS, type RoleSessionSource } from "../db.ts";
+import { autoMixService } from "../playlists/autoMixService.ts";
+import { resolveGifUrl } from "../gifs/index.ts";
+import { validateEphemeralImage, validateEphemeralVoice } from "../chat/ephemeralMedia.ts";
+import { voiceStageManager } from "../voice/stageManager.ts";
+import type { ChatQuoteMetadata } from "../types.ts";
 
 export interface WsUserData {
   id: string;
   ip: string;
   nickname: string;
   role: MemberRole;
+  roleSource?: RoleSessionSource;
+  sessionToken: string;
   isAdmin: boolean;
   connectedAt: number;
+  lastActiveAt: number;
 }
 
-function canControlPlayback(ws: ServerWebSocket<WsUserData>, token?: string): boolean {
-  if (ws.data.isAdmin || ws.data.role === "host" || ws.data.role === "dj") return true;
+const SESSION_TOKEN_REGEX = /^[a-zA-Z0-9_-]{16,128}$/;
+const CLIENT_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
+const DB_TOUCH_THROTTLE_MS = 30_000;
+
+const USER_ACTIVITY_MESSAGE_TYPES = new Set<ClientMessage["type"]>([
+  "setNickname",
+  "setListening",
+  "claimRole",
+  "requestTrack",
+  "requestPlaylist",
+  "upvoteTrack",
+  "removeVote",
+  "play",
+  "pause",
+  "skip",
+  "seek",
+  "volume",
+  "removeTrack",
+  "setAutoDjSource",
+  "favorites:toggle",
+  "playlist:create",
+  "playlist:update",
+  "playlist:delete",
+  "playlist:addTracks",
+  "playlist:removeTrack",
+  "playlist:reorderTrack",
+  "toggleVibeCheck",
+  "setKaraokeMode",
+  "reaction",
+  "shoutout",
+  "chat:send",
+  "voice:joinStage",
+  "voice:leaveStage",
+  "voice:setMuted",
+  "voice:setRawMode",
+  "voice:setListening",
+  "voice:signal",
+  "voice:kickSpeaker",
+  "voice:setLocked",
+  "trivia:create",
+  "trivia:join",
+  "trivia:ready",
+  "trivia:answer",
+  "trivia:reportAudioIssue",
+  "lyricbomb:create",
+  "lyricbomb:join",
+  "lyricbomb:ready",
+  "lyricbomb:selectSong",
+  "lyricbomb:randomSong",
+  "lyricbomb:wordTap",
+  "lyricbomb:useHint",
+  "lyricbomb:resetWords",
+  "lyricbomb:reportAudioIssue",
+  "beatsprinter:create",
+  "beatsprinter:join",
+  "beatsprinter:ready",
+  "beatsprinter:selectSong",
+  "beatsprinter:randomSong",
+  "beatsprinter:gateResult",
+  "beatsprinter:reportAudioIssue",
+]);
+
+function isHostAuthorized(ws: ServerWebSocket<WsUserData>, token?: string): boolean {
+  if (ws.data.isAdmin || ws.data.role === "host") return true;
   if (token && verifyAdminToken(token)) return true;
   return false;
+}
+
+function canUseDjDeck(ws: ServerWebSocket<WsUserData>, token?: string): boolean {
+  return isHostAuthorized(ws, token) || ws.data.role === "dj";
 }
 
 interface EmojiComboState {
@@ -43,8 +118,10 @@ export class JukeboxWsHub {
   private clientSockets = new Map<string, ServerWebSocket<WsUserData>>();
   private lastShoutoutTimes = new Map<string, number>();
   private lastChatTimes = new Map<string, number>();
+  private lastDbTouchAt = new Map<string, number>();
   private emojiCombos = new Map<string, EmojiComboState>();
   private lastPlayedTrackId: string | null = null;
+  private roleExpirySweepTimer: ReturnType<typeof setInterval> | null = null;
 
   public logActivity(payload: {
     category: "chat" | "song" | "game" | "system";
@@ -85,6 +162,7 @@ export class JukeboxWsHub {
 
       if (state.nowPlaying && state.nowPlaying.id !== this.lastPlayedTrackId) {
         this.lastPlayedTrackId = state.nowPlaying.id;
+        this.broadcastPlaylists();
         this.logActivity({
           category: "song",
           type: "track_playing",
@@ -258,6 +336,178 @@ export class JukeboxWsHub {
         state,
       });
     });
+
+    // Sweep expired 3-hour inactivity role sessions every 60 seconds
+    this.roleExpirySweepTimer = setInterval(() => {
+      void this.sweepExpiredRoleSessions();
+    }, 60_000);
+    this.roleExpirySweepTimer.unref?.();
+  }
+
+  public resolveWsUpgradeIdentity(params: {
+    requestedClientId?: string | null;
+    rawSessionToken?: string | null;
+    isAdmin: boolean;
+    requestedNickname?: string | null;
+    now?: number;
+  }): {
+    id: string;
+    sessionToken: string;
+    nickname: string;
+    role: MemberRole;
+    roleSource?: RoleSessionSource;
+    isAdmin: boolean;
+    lastActiveAt: number;
+  } {
+    const now = params.now ?? Date.now();
+    const { isAdmin, requestedClientId, rawSessionToken, requestedNickname } = params;
+
+    let sessionToken =
+      rawSessionToken && SESSION_TOKEN_REGEX.test(rawSessionToken.trim())
+        ? rawSessionToken.trim()
+        : randomBytes(24).toString("base64url");
+
+    let validClientId =
+      requestedClientId && CLIENT_ID_REGEX.test(requestedClientId.trim())
+        ? requestedClientId.trim()
+        : isAdmin
+          ? "host_dj"
+          : `c_${randomUUID().slice(0, 12)}`;
+
+    const initialNickname = requestedNickname?.trim()
+      ? requestedNickname.trim().slice(0, 30)
+      : isAdmin
+        ? "Host DJ 🎧"
+        : "Anonymous";
+
+    if (isAdmin) {
+      return {
+        id: validClientId,
+        sessionToken,
+        nickname: initialNickname,
+        role: "host",
+        isAdmin: true,
+        lastActiveAt: now,
+      };
+    }
+
+    // Prevent non-admin clients from claiming the reserved host_dj id
+    if (validClientId === "host_dj") {
+      validClientId = `c_${randomUUID().slice(0, 12)}`;
+      sessionToken = randomBytes(24).toString("base64url");
+    }
+
+    // Prevent hijacking or kicking an active socket with a mismatched sessionToken
+    const existingWs = this.clientSockets.get(validClientId);
+    if (existingWs && (existingWs.data.isAdmin || existingWs.data.sessionToken !== sessionToken)) {
+      validClientId = `c_${randomUUID().slice(0, 12)}`;
+      sessionToken = randomBytes(24).toString("base64url");
+    }
+
+    // Restore persisted role if sessionToken matches a non-expired SQLite role_session
+    const lookup = jukeboxDb.getRoleSession(validClientId, sessionToken, now);
+    if (lookup.tokenMismatch) {
+      validClientId = `c_${randomUUID().slice(0, 12)}`;
+      sessionToken = randomBytes(24).toString("base64url");
+    } else if (lookup.valid && lookup.session) {
+      if (lookup.session.source === "admin_token" && lookup.session.bootId !== getServerBootId()) {
+        jukeboxDb.deleteRoleSession(validClientId);
+      } else {
+        return {
+          id: validClientId,
+          sessionToken,
+          nickname: initialNickname,
+          role: lookup.session.role,
+          roleSource: lookup.session.source,
+          isAdmin: lookup.session.role === "host",
+          lastActiveAt: lookup.session.lastActiveAt,
+        };
+      }
+    }
+
+    return {
+      id: validClientId,
+      sessionToken,
+      nickname: initialNickname,
+      role: "member",
+      isAdmin: false,
+      lastActiveAt: now,
+    };
+  }
+
+  private hasExpirableRole(ws: ServerWebSocket<WsUserData>): boolean {
+    if (ws.data.role === "member") return false;
+    // Main Host connecting with adminToken (/host?token=...) is permanent;
+    // claimRole-based temporary host or dj/vip/listener are subject to 3h inactivity.
+    if (ws.data.isAdmin && ws.data.roleSource !== "admin_token") return false;
+    return true;
+  }
+
+  private touchActivity(ws: ServerWebSocket<WsUserData>, now: number = Date.now()): void {
+    ws.data.lastActiveAt = now;
+    if (!this.hasExpirableRole(ws)) return;
+
+    const lastTouch = this.lastDbTouchAt.get(ws.data.id) || 0;
+    if (now - lastTouch >= DB_TOUCH_THROTTLE_MS) {
+      jukeboxDb.touchRoleSession(ws.data.id, now, ROLE_INACTIVITY_TTL_MS);
+      this.lastDbTouchAt.set(ws.data.id, now);
+    }
+  }
+
+  private downgradeSocketToMember(
+    ws: ServerWebSocket<WsUserData>,
+    reason: "inactivity" | "passcode_changed" | "host_reset",
+    message: string
+  ): boolean {
+    const previousRole = ws.data.role;
+    if (previousRole === "member" && !ws.data.isAdmin) return false;
+
+    ws.data.role = "member";
+    ws.data.roleSource = undefined;
+    ws.data.isAdmin = false;
+    this.lastDbTouchAt.delete(ws.data.id);
+
+    queueStore.updateMemberRole(ws.data.id, "member");
+    try {
+      ws.send(
+        JSON.stringify({
+          type: "roleExpired",
+          role: "member",
+          previousRole,
+          reason,
+          message,
+        } satisfies ServerMessage)
+      );
+    } catch {}
+    return true;
+  }
+
+  public async sweepExpiredRoleSessions(now: number = Date.now()): Promise<number> {
+    const expiredDbIds = jukeboxDb.pruneExpiredRoleSessions(now);
+    const expiredSet = new Set(expiredDbIds);
+    let downgradedCount = 0;
+
+    for (const ws of this.sockets) {
+      if (!this.hasExpirableRole(ws)) continue;
+      const isIdleExpired = now - ws.data.lastActiveAt >= ROLE_INACTIVITY_TTL_MS;
+      if (isIdleExpired || expiredSet.has(ws.data.id)) {
+        jukeboxDb.deleteRoleSession(ws.data.id);
+        const changed = this.downgradeSocketToMember(
+          ws,
+          "inactivity",
+          "Sesi role kamu berakhir setelah 3 jam tidak aktif dan kembali menjadi Member."
+        );
+        if (changed) downgradedCount++;
+      }
+    }
+
+    if (downgradedCount > 0) {
+      const vcRes = await queueStore.reconcileVibeCheckAfterMemberChange();
+      if (vcRes.skipped && vcRes.skippedTitle) {
+        this.broadcastVibeCheckSkip(vcRes.skippedTitle);
+      }
+    }
+    return downgradedCount + expiredDbIds.length;
   }
 
   public handleOpen(ws: ServerWebSocket<WsUserData>) {
@@ -283,8 +533,30 @@ export class JukeboxWsHub {
       isAdmin: ws.data.isAdmin,
       clientId: ws.data.id,
       role: ws.data.role,
+      sessionToken: ws.data.sessionToken,
+      version: APP_VERSION,
+      buildId: BUILD_ID,
+      ...(ws.data.isAdmin ? { djPasscode: queueStore.getDjPasscode() } : {}),
     };
     ws.send(JSON.stringify(welcome));
+    this.sendVibeCheckAck(ws);
+
+    try {
+      ws.send(
+        JSON.stringify({
+          type: "playlists:updated",
+          customPlaylists: jukeboxDb.listOfficePlaylists(),
+          autoMixes: autoMixService.getAutoGeneratedMixes(),
+        } satisfies ServerMessage)
+      );
+      ws.send(
+        JSON.stringify({
+          type: "favorites:roomUpdated",
+          roomFavorites: jukeboxDb.getRoomFavorites(),
+          personalFavorites: jukeboxDb.getClientFavorites(ws.data.id),
+        } satisfies ServerMessage)
+      );
+    } catch {}
 
     // 4. Batch member addition & accurate unique client listener count into store
     queueStore.setMember(
@@ -331,6 +603,16 @@ export class JukeboxWsHub {
         })
       );
     }
+
+    // 8. Send current Live Stage Mic state
+    try {
+      ws.send(
+        JSON.stringify({
+          type: "voice:stateSync",
+          state: voiceStageManager.getState(),
+        } satisfies ServerMessage)
+      );
+    } catch {}
   }
 
   public handleClose(ws: ServerWebSocket<WsUserData>) {
@@ -340,13 +622,47 @@ export class JukeboxWsHub {
     // If this closing socket is still the active socket registered for this client,
     // perform full cleanup. If it was already superseded by a new connection, skip removal.
     if (this.clientSockets.get(clientId) === ws) {
+      if (this.hasExpirableRole(ws)) {
+        const lastFlushed = this.lastDbTouchAt.get(clientId) || 0;
+        if (ws.data.lastActiveAt > lastFlushed) {
+          jukeboxDb.touchRoleSession(clientId, ws.data.lastActiveAt, ROLE_INACTIVITY_TTL_MS);
+        }
+      }
+      this.lastDbTouchAt.delete(clientId);
       this.clientSockets.delete(clientId);
       this.lastShoutoutTimes.delete(clientId);
       this.lastChatTimes.delete(clientId);
       triviaGameManager.leaveLobby(clientId, false);
       lyricBombGameManager.leaveLobby(clientId, false);
       beatSprinterGameManager.leave(clientId);
+      const voiceRemoved = voiceStageManager.removeClient(clientId);
+      if (voiceRemoved.wasListener) {
+        for (const speakerId of voiceStageManager.getSpeakerIds(clientId)) {
+          const speakerWs = this.clientSockets.get(speakerId);
+          if (speakerWs) {
+            try {
+              speakerWs.send(
+                JSON.stringify({
+                  type: "voice:listenerLeft",
+                  listenerId: clientId,
+                } satisfies ServerMessage)
+              );
+            } catch {}
+          }
+        }
+      }
+      if (voiceRemoved.changed) {
+        this.broadcast({
+          type: "voice:stateSync",
+          state: voiceStageManager.getState(),
+        });
+      }
       queueStore.removeMember(clientId, this.clientSockets.size);
+      void queueStore.reconcileVibeCheckAfterMemberChange().then((res) => {
+        if (res.skipped && res.skippedTitle) {
+          this.broadcastVibeCheckSkip(res.skippedTitle);
+        }
+      });
     } else {
       queueStore.setActiveListeners(this.clientSockets.size);
     }
@@ -360,6 +676,10 @@ export class JukeboxWsHub {
       return;
     }
 
+    if (USER_ACTIVITY_MESSAGE_TYPES.has(msg.type)) {
+      this.touchActivity(ws);
+    }
+
     const { id: clientId } = ws.data;
 
     switch (msg.type) {
@@ -371,31 +691,94 @@ export class JukeboxWsHub {
       }
 
       case "hello": {
-        if (msg.clientId && /^[a-zA-Z0-9_-]{4,64}$/.test(msg.clientId) && msg.clientId !== ws.data.id) {
-          const oldId = ws.data.id;
-          if (this.clientSockets.get(oldId) === ws) {
-            this.clientSockets.delete(oldId);
-          }
-          queueStore.removeMember(oldId);
-          ws.data.id = msg.clientId;
-          this.clientSockets.set(msg.clientId, ws);
-        }
-        if (msg.nickname) {
-          ws.data.nickname = msg.nickname.trim();
-        }
-        if (msg.token && verifyAdminToken(msg.token)) {
+        const now = Date.now();
+        const candidateSessionToken =
+          msg.sessionToken && SESSION_TOKEN_REGEX.test(msg.sessionToken.trim())
+            ? msg.sessionToken.trim()
+            : ws.data.sessionToken;
+
+        const isTokenAdmin = Boolean(msg.token && verifyAdminToken(msg.token));
+        if (isTokenAdmin) {
           ws.data.isAdmin = true;
           ws.data.role = "host";
+          ws.data.roleSource = undefined;
           ws.data.nickname = ws.data.nickname || "Host DJ 🎧";
         }
-        queueStore.setMember({
-          clientId: ws.data.id,
-          ip: ws.data.ip,
-          nickname: ws.data.nickname,
-          role: ws.data.role,
-          connectedAt: ws.data.connectedAt,
-          isHost: ws.data.isAdmin,
-        }, this.clientSockets.size);
+
+        if (
+          msg.clientId &&
+          CLIENT_ID_REGEX.test(msg.clientId) &&
+          msg.clientId !== ws.data.id
+        ) {
+          const targetId = msg.clientId;
+          const activeHolder = this.clientSockets.get(targetId);
+          const canSwitchActive =
+            isTokenAdmin ||
+            !activeHolder ||
+            activeHolder === ws ||
+            (!activeHolder.data.isAdmin && activeHolder.data.sessionToken === candidateSessionToken);
+
+          const lookup = jukeboxDb.getRoleSession(targetId, candidateSessionToken, now);
+          const canSwitchDb = isTokenAdmin || !lookup.tokenMismatch;
+
+          if ((isTokenAdmin || targetId !== "host_dj") && canSwitchActive && canSwitchDb) {
+            const oldId = ws.data.id;
+            if (this.clientSockets.get(oldId) === ws) {
+              this.clientSockets.delete(oldId);
+            }
+            queueStore.removeMember(oldId);
+            ws.data.id = targetId;
+            ws.data.sessionToken = candidateSessionToken;
+            if (activeHolder && activeHolder !== ws) {
+              this.sockets.delete(activeHolder);
+              try {
+                activeHolder.close(4001, "Replaced by new connection");
+              } catch {}
+            }
+            this.clientSockets.set(targetId, ws);
+
+            if (!isTokenAdmin && lookup.valid && lookup.session) {
+              if (lookup.session.source === "admin_token" && lookup.session.bootId !== getServerBootId()) {
+                jukeboxDb.deleteRoleSession(targetId);
+              } else {
+                ws.data.role = lookup.session.role;
+                ws.data.roleSource = lookup.session.source;
+                ws.data.isAdmin = lookup.session.role === "host";
+                ws.data.lastActiveAt = lookup.session.lastActiveAt;
+              }
+            }
+          }
+        } else if (!isTokenAdmin && msg.sessionToken && SESSION_TOKEN_REGEX.test(msg.sessionToken.trim())) {
+          // If client connected without query params and passed sessionToken in hello for its current clientId
+          const lookup = jukeboxDb.getRoleSession(ws.data.id, candidateSessionToken, now);
+          if (lookup.valid && lookup.session) {
+            ws.data.sessionToken = candidateSessionToken;
+            if (lookup.session.source === "admin_token" && lookup.session.bootId !== getServerBootId()) {
+              jukeboxDb.deleteRoleSession(ws.data.id);
+            } else {
+              ws.data.role = lookup.session.role;
+              ws.data.roleSource = lookup.session.source;
+              ws.data.isAdmin = lookup.session.role === "host";
+              ws.data.lastActiveAt = lookup.session.lastActiveAt;
+            }
+          }
+        }
+
+        if (msg.nickname) {
+          ws.data.nickname = msg.nickname.trim().slice(0, 30);
+        }
+
+        queueStore.setMember(
+          {
+            clientId: ws.data.id,
+            ip: ws.data.ip,
+            nickname: ws.data.nickname,
+            role: ws.data.role,
+            connectedAt: ws.data.connectedAt,
+            isHost: ws.data.isAdmin,
+          },
+          this.clientSockets.size
+        );
 
         ws.send(
           JSON.stringify({
@@ -403,8 +786,11 @@ export class JukeboxWsHub {
             isAdmin: ws.data.isAdmin,
             clientId: ws.data.id,
             role: ws.data.role,
-          })
+            sessionToken: ws.data.sessionToken,
+            ...(ws.data.isAdmin ? { djPasscode: queueStore.getDjPasscode() } : {}),
+          } satisfies ServerMessage)
         );
+        this.sendVibeCheckAck(ws);
         break;
       }
 
@@ -414,6 +800,9 @@ export class JukeboxWsHub {
         queueStore.updateMemberNickname(clientId, cleanName);
         triviaGameManager.updatePlayerNickname(clientId, cleanName);
         lyricBombGameManager.updatePlayerNickname(clientId, cleanName);
+        if (voiceStageManager.updateNicknameOrRole(clientId, cleanName, ws.data.role)) {
+          this.broadcast({ type: "voice:stateSync", state: voiceStageManager.getState() });
+        }
         break;
       }
 
@@ -423,38 +812,60 @@ export class JukeboxWsHub {
       }
 
       case "setRole": {
-        const isAuth = ws.data.isAdmin || (msg.token && verifyAdminToken(msg.token));
+        const isAuth = isHostAuthorized(ws, msg.token);
         if (!isAuth) {
           ws.send(JSON.stringify({ type: "toast", message: "Only the Host can assign roles", toastType: "error" }));
           return;
         }
 
-        // Find target socket
-        for (const sock of this.sockets) {
-          if (sock.data.id === msg.targetClientId) {
-            sock.data.role = msg.role;
-            sock.send(
-              JSON.stringify({
-                type: "roleGranted",
-                role: msg.role,
-                message: `Your role has been set to ${msg.role.toUpperCase()} by Host`,
-              })
-            );
-            break;
+        const now = Date.now();
+        const targetSock = this.clientSockets.get(msg.targetClientId);
+        if (targetSock) {
+          targetSock.data.role = msg.role;
+          targetSock.data.roleSource = msg.role === "member" ? undefined : "manual";
+          targetSock.data.lastActiveAt = now;
+          if (msg.role === "member") {
+            jukeboxDb.deleteRoleSession(msg.targetClientId);
+            this.lastDbTouchAt.delete(msg.targetClientId);
+          } else {
+            jukeboxDb.upsertRoleSession({
+              clientId: msg.targetClientId,
+              sessionToken: targetSock.data.sessionToken,
+              role: msg.role,
+              source: "manual",
+              now,
+              ttlMs: ROLE_INACTIVITY_TTL_MS,
+            });
+            this.lastDbTouchAt.set(msg.targetClientId, now);
           }
+          targetSock.send(
+            JSON.stringify({
+              type: "roleGranted",
+              role: msg.role,
+              message: `Status role kamu diperbarui menjadi ${msg.role.toUpperCase()}.`,
+            })
+          );
+        } else if (msg.role === "member") {
+          jukeboxDb.deleteRoleSession(msg.targetClientId);
         }
 
         queueStore.updateMemberRole(msg.targetClientId, msg.role);
-        queueStore.toast(`Role updated to ${msg.role.toUpperCase()}`, "info");
-
+        if (targetSock && voiceStageManager.updateNicknameOrRole(msg.targetClientId, targetSock.data.nickname, msg.role)) {
+          this.broadcast({ type: "voice:stateSync", state: voiceStageManager.getState() });
+        }
         const targetMember = queueStore.getMember(msg.targetClientId);
-        this.logActivity({
-          category: "system",
-          type: "role_changed",
-          text: `👑 ${ws.data.nickname} menetapkan role ${targetMember?.nickname || "Member"} sebagai ${msg.role.toUpperCase()}`,
-          metadata: { targetClientId: msg.targetClientId, role: msg.role },
-          sender: { clientId, nickname: ws.data.nickname, role: ws.data.role },
-        });
+        ws.send(
+          JSON.stringify({
+            type: "toast",
+            message: `Role ${targetMember?.nickname || "Member"} diperbarui menjadi ${msg.role.toUpperCase()} (senyap).`,
+            toastType: "info",
+          })
+        );
+
+        const vcRes = await queueStore.reconcileVibeCheckAfterMemberChange();
+        if (vcRes.skipped && vcRes.skippedTitle) {
+          this.broadcastVibeCheckSkip(vcRes.skippedTitle);
+        }
         break;
       }
 
@@ -473,10 +884,23 @@ export class JukeboxWsHub {
         }
 
         if (verifyAdminToken(msg.passcode)) {
+          const now = Date.now();
           queueStore.recordPasscodeAttempt(clientKey, true);
           ws.data.isAdmin = true;
           ws.data.role = "host";
+          ws.data.roleSource = "admin_token";
+          ws.data.lastActiveAt = now;
           ws.data.nickname = ws.data.nickname || "Host DJ 🎧";
+          jukeboxDb.upsertRoleSession({
+            clientId,
+            sessionToken: ws.data.sessionToken,
+            role: "host",
+            source: "admin_token",
+            bootId: getServerBootId(),
+            now,
+            ttlMs: ROLE_INACTIVITY_TTL_MS,
+          });
+          this.lastDbTouchAt.set(clientId, now);
           queueStore.updateMemberRole(clientId, "host");
           ws.send(
             JSON.stringify({
@@ -484,7 +908,9 @@ export class JukeboxWsHub {
               isAdmin: true,
               clientId,
               role: "host",
-            })
+              sessionToken: ws.data.sessionToken,
+              djPasscode: queueStore.getDjPasscode(),
+            } satisfies ServerMessage)
           );
           ws.send(
             JSON.stringify({
@@ -505,8 +931,20 @@ export class JukeboxWsHub {
         }
 
         if (queueStore.verifyDjPasscode(msg.passcode)) {
+          const now = Date.now();
           queueStore.recordPasscodeAttempt(clientKey, true);
           ws.data.role = "dj";
+          ws.data.roleSource = "passcode";
+          ws.data.lastActiveAt = now;
+          jukeboxDb.upsertRoleSession({
+            clientId,
+            sessionToken: ws.data.sessionToken,
+            role: "dj",
+            source: "passcode",
+            now,
+            ttlMs: ROLE_INACTIVITY_TTL_MS,
+          });
+          this.lastDbTouchAt.set(clientId, now);
           queueStore.updateMemberRole(clientId, "dj");
           ws.send(
             JSON.stringify({
@@ -549,14 +987,114 @@ export class JukeboxWsHub {
 
       case "setDjPasscode": {
         const isAuth = ws.data.isAdmin || (msg.token && verifyAdminToken(msg.token));
-        if (isAuth) {
-          queueStore.setDjPasscode(msg.passcode);
+        if (isAuth && msg.passcode?.trim()) {
+          const cleanPasscode = msg.passcode.trim();
+          queueStore.setDjPasscode(cleanPasscode);
+
+          // Revoke all passcode-claimed DJ sessions (persisted + active sockets),
+          // while preserving manually assigned DJs by the Host.
+          const revokedIds = new Set(jukeboxDb.revokeRoleSessionsBySource("passcode", "dj"));
+          let downgradedCount = 0;
+          for (const sock of this.sockets) {
+            if (
+              sock.data.role === "dj" &&
+              (sock.data.roleSource === "passcode" || revokedIds.has(sock.data.id))
+            ) {
+              const changed = this.downgradeSocketToMember(
+                sock,
+                "passcode_changed",
+                "DJ Passcode diubah oleh Host. Sesi Co-DJ kamu di-reset ke Member."
+              );
+              if (changed) downgradedCount++;
+            }
+          }
+
+          // Sync updated passcode only to authenticated admin sockets
+          for (const sock of this.sockets) {
+            if (sock.data.isAdmin) {
+              try {
+                sock.send(
+                  JSON.stringify({
+                    type: "djPasscodeSync",
+                    djPasscode: cleanPasscode,
+                  } satisfies ServerMessage)
+                );
+              } catch {}
+            }
+          }
+
+          if (downgradedCount > 0) {
+            const vcRes = await queueStore.reconcileVibeCheckAfterMemberChange();
+            if (vcRes.skipped && vcRes.skippedTitle) {
+              this.broadcastVibeCheckSkip(vcRes.skippedTitle);
+            }
+          }
         }
         break;
       }
 
+      case "resetAllRoles": {
+        const isAuth = isHostAuthorized(ws, msg.token);
+        if (!isAuth) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host can reset all roles",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+
+        jukeboxDb.clearAllNonHostRoleSessions();
+        let resetCount = 0;
+        for (const sock of this.sockets) {
+          if (sock.data.isAdmin || sock.data.role === "host") continue;
+          if (sock.data.role !== "member") {
+            const changed = this.downgradeSocketToMember(
+              sock,
+              "host_reset",
+              "Host me-reset semua role ruangan menjadi Member."
+            );
+            if (changed) resetCount++;
+          }
+        }
+
+        const vcRes = await queueStore.reconcileVibeCheckAfterMemberChange();
+        if (vcRes.skipped && vcRes.skippedTitle) {
+          this.broadcastVibeCheckSkip(vcRes.skippedTitle);
+        }
+
+        ws.send(
+          JSON.stringify({
+            type: "toast",
+            message:
+              resetCount > 0
+                ? `Semua role non-Host (${resetCount} online) di-reset menjadi Member.`
+                : "Semua sesi role non-Host telah dibersihkan.",
+            toastType: "info",
+          })
+        );
+        break;
+      }
+
       case "requestTrack": {
-        await queueStore.addTrack(msg.track, clientId, msg.nickname || ws.data.nickname, ws.data.role);
+        const res = await queueStore.addTrack(
+          msg.track,
+          clientId,
+          msg.nickname || ws.data.nickname,
+          ws.data.role
+        );
+        if (!res.success) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: res.message || "Request tidak dapat ditambahkan saat ini.",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
         const reqName = msg.nickname || ws.data.nickname || "Anonymous";
         const trackTitle = msg.track?.title || "Lagu";
         const trackArtist = msg.track?.artist || "";
@@ -576,6 +1114,66 @@ export class JukeboxWsHub {
             role: ws.data.role,
           },
         });
+        break;
+      }
+
+      case "requestPlaylist": {
+        const effectiveRole: MemberRole = isHostAuthorized(ws, msg.token) ? "host" : ws.data.role;
+        const reqName = msg.nickname?.trim() || ws.data.nickname || (effectiveRole === "host" ? "Host DJ 🎧" : "Anonymous");
+        const playlistTitle = (msg.playlistTitle || "").trim() || "Playlist";
+
+        const res = await queueStore.addPlaylistTracks(
+          Array.isArray(msg.tracks) ? msg.tracks : [],
+          clientId,
+          reqName,
+          effectiveRole,
+          {
+            shuffle: !!msg.shuffle,
+            playlistTitle,
+          }
+        );
+
+        ws.send(
+          JSON.stringify({
+            type: "playlistQueued",
+            addedCount: res.addedCount,
+            skippedDuplicates: res.skippedDuplicates,
+            skippedDuration: res.skippedDuration,
+            skippedQuota: res.skippedQuota,
+            skippedCooldown: res.skippedCooldown,
+            cappedByBatchLimit: res.cappedByBatchLimit,
+            playlistTitle,
+          })
+        );
+
+        if (res.addedCount > 0) {
+          queueStore.toast(
+            `🎶 ${reqName} menambahkan ${res.addedCount} lagu dari "${playlistTitle}"`,
+            "success"
+          );
+          this.logActivity({
+            category: "song",
+            type: "playlist_requested",
+            text: `🎶 ${reqName} menambahkan ${res.addedCount} lagu dari playlist "${playlistTitle}" ke antrean!`,
+            metadata: {
+              playlistTitle,
+              addedCount: res.addedCount,
+            },
+            sender: {
+              clientId,
+              nickname: reqName,
+              role: effectiveRole,
+            },
+          });
+        } else {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: res.message || "Tidak ada lagu baru yang bisa ditambahkan dari playlist ini.",
+              toastType: "warning",
+            })
+          );
+        }
         break;
       }
 
@@ -635,25 +1233,26 @@ export class JukeboxWsHub {
         break;
       }
 
-      // Player Controls (Admin OR DJ)
+      // Player Controls (Play/Pause/Karaoke for Host OR DJ; Volume/Seek/Full Skip for Host; Smart Skip/Remove for DJ)
       case "play": {
-        if (canControlPlayback(ws, msg.token)) {
+        if (canUseDjDeck(ws, msg.token)) {
           queueStore.play();
         }
         break;
       }
 
       case "pause": {
-        if (canControlPlayback(ws, msg.token)) {
+        if (canUseDjDeck(ws, msg.token)) {
           queueStore.pause();
         }
         break;
       }
 
       case "skip": {
-        if (canControlPlayback(ws, msg.token)) {
+        const isHost = isHostAuthorized(ws, msg.token);
+        if (isHost || (ws.data.role === "dj" && queueStore.canClientDirectSkip(clientId, "dj"))) {
           const current = queueStore.getState().nowPlaying;
-          const skipperName = ws.data.nickname || (ws.data.isAdmin ? "Host DJ 🎧" : "DJ");
+          const skipperName = ws.data.nickname || (isHost ? "Host DJ 🎧" : "DJ");
           if (current) {
             this.logActivity({
               category: "song",
@@ -671,31 +1270,117 @@ export class JukeboxWsHub {
             });
           }
           await queueStore.nextTrack();
+        } else if (ws.data.role === "dj") {
+          const res = await queueStore.toggleVibeCheck(clientId, "dj", true);
+          this.sendVibeCheckAck(ws);
+          if (res.skipped && res.skippedTitle) {
+            this.broadcastVibeCheckSkip(res.skippedTitle);
+          } else {
+            ws.send(
+              JSON.stringify({
+                type: "toast",
+                message:
+                  res.message ||
+                  "Lagu ini request teman lain — suara kamu sudah masuk ke Vibe Check ruangan! ✨",
+                toastType: "info",
+              })
+            );
+          }
         }
         break;
       }
 
       case "seek": {
-        if (canControlPlayback(ws, msg.token)) {
+        if (isHostAuthorized(ws, msg.token)) {
           queueStore.seek(msg.time);
           this.broadcast({
             type: "seek",
             time: msg.time,
           });
+        } else if (ws.data.role === "dj") {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Juke-chan: Volume & seek timeline khusus diatur oleh Host speaker biar ruangan tetap nyaman 🔊",
+              toastType: "info",
+            })
+          );
         }
         break;
       }
 
       case "volume": {
-        if (canControlPlayback(ws, msg.token)) {
+        if (isHostAuthorized(ws, msg.token)) {
           queueStore.setVolume(msg.value);
+        } else if (ws.data.role === "dj") {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Juke-chan: Volume & seek timeline khusus diatur oleh Host speaker biar ruangan tetap nyaman 🔊",
+              toastType: "info",
+            })
+          );
         }
         break;
       }
 
       case "removeTrack": {
-        if (canControlPlayback(ws, msg.token)) {
+        if (
+          isHostAuthorized(ws, msg.token) ||
+          (ws.data.role === "dj" && queueStore.canClientRemoveTrack(msg.queueId, clientId, "dj"))
+        ) {
           queueStore.removeTrack(msg.queueId);
+        } else if (ws.data.role === "dj") {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Juke-chan: Kamu hanya bisa menghapus lagu request-mu sendiri dari antrean ya~ 🎵",
+              toastType: "warning",
+            })
+          );
+        }
+        break;
+      }
+
+      case "toggleVibeCheck": {
+        const res = await queueStore.toggleVibeCheck(clientId, ws.data.role, false);
+        this.sendVibeCheckAck(ws);
+        if (!res.success && res.message) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: res.message,
+              toastType: "warning",
+            })
+          );
+        } else if (res.skipped && res.skippedTitle) {
+          this.broadcastVibeCheckSkip(res.skippedTitle);
+        }
+        break;
+      }
+
+      case "updateGuardrails": {
+        if (!isHostAuthorized(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Hanya Host yang dapat mengubah aturan Room Guardrails.",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        queueStore.updateGuardrails(msg.guardrails);
+        ws.send(
+          JSON.stringify({
+            type: "toast",
+            message: "Aturan Room Guardrails diperbarui!",
+            toastType: "success",
+          })
+        );
+        const vcRes = await queueStore.reconcileVibeCheckAfterMemberChange();
+        if (vcRes.skipped && vcRes.skippedTitle) {
+          this.broadcastVibeCheckSkip(vcRes.skippedTitle);
         }
         break;
       }
@@ -703,6 +1388,305 @@ export class JukeboxWsHub {
       case "toggleAutoDj": {
         if (ws.data.isAdmin || (msg.token && verifyAdminToken(msg.token))) {
           void queueStore.toggleAutoDj(msg.enabled);
+        }
+        break;
+      }
+
+      case "admin:forceReloadClients": {
+        if (!isHostAuthorized(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host can push a client reload.",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+        const actor = ws.data.nickname || "Host DJ";
+        const reason = (msg.reason || "").trim() || `Updated to v${APP_VERSION}`;
+        this.broadcast({
+          type: "app:forceReload",
+          version: APP_VERSION,
+          buildId: BUILD_ID,
+          reason,
+          triggeredBy: actor,
+        });
+        ws.send(
+          JSON.stringify({
+            type: "toast",
+            message: `Reload signal broadcast to all connected browsers (v${APP_VERSION})`,
+            toastType: "success",
+          })
+        );
+        break;
+      }
+
+      case "setAutoDjSource": {
+        if (!canUseDjDeck(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or Co-DJs can change the Auto-DJ station.",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+        await queueStore.setAutoDjSource(msg.playlistId ?? null);
+        break;
+      }
+
+      case "favorites:sync": {
+        const personal = jukeboxDb.syncClientFavorites(
+          clientId,
+          Array.isArray(msg.tracks) ? msg.tracks : []
+        );
+        const roomFavorites = jukeboxDb.getRoomFavorites();
+        try {
+          ws.send(
+            JSON.stringify({
+              type: "favorites:roomUpdated",
+              roomFavorites,
+              personalFavorites: personal,
+            } satisfies ServerMessage)
+          );
+        } catch {}
+        this.broadcast({
+          type: "favorites:roomUpdated",
+          roomFavorites,
+        });
+        this.broadcastPlaylists();
+        break;
+      }
+
+      case "favorites:toggle": {
+        if (!msg.track?.id) break;
+        jukeboxDb.setClientFavorite(clientId, msg.track, Boolean(msg.isFavorite));
+        const personal = jukeboxDb.getClientFavorites(clientId);
+        const roomFavorites = jukeboxDb.getRoomFavorites();
+        try {
+          ws.send(
+            JSON.stringify({
+              type: "favorites:roomUpdated",
+              roomFavorites,
+              personalFavorites: personal,
+            } satisfies ServerMessage)
+          );
+        } catch {}
+        this.broadcast({
+          type: "favorites:roomUpdated",
+          roomFavorites,
+        });
+        this.broadcastPlaylists();
+        break;
+      }
+
+      case "playlist:create": {
+        if (!canUseDjDeck(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or Co-DJs can create Office Playlists.",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+        const creatorName = ws.data.nickname || (isHostAuthorized(ws, msg.token) ? "Host DJ 🎧" : "Co-DJ");
+        const created = jukeboxDb.createOfficePlaylist({
+          name: msg.name || "Office Mix",
+          description: msg.description,
+          icon: msg.icon,
+          accentColor: msg.accentColor,
+          isCollaborative: msg.isCollaborative,
+          sourceType: msg.sourceType,
+          autoSeed: msg.autoSeed,
+          createdByClientId: clientId,
+          createdByName: creatorName,
+          tracks: Array.isArray(msg.tracks) ? msg.tracks : [],
+        });
+
+        this.broadcastPlaylists();
+        ws.send(
+          JSON.stringify({
+            type: "toast",
+            message: `Created Office Playlist "${created.name}" (${created.trackCount} tracks)`,
+            toastType: "success",
+          })
+        );
+        this.logActivity({
+          category: "song",
+          type: "playlist_created",
+          text: `📀 ${creatorName} created Office Playlist "${created.name}"`,
+          metadata: {
+            playlistId: created.id,
+            playlistName: created.name,
+            trackCount: created.trackCount,
+          },
+          sender: {
+            clientId,
+            nickname: creatorName,
+            role: ws.data.role,
+          },
+        });
+        break;
+      }
+
+      case "playlist:update": {
+        if (!canUseDjDeck(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or Co-DJs can edit Office Playlist details.",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+        const updated = jukeboxDb.updateOfficePlaylist(msg.playlistId, {
+          name: msg.name,
+          description: msg.description,
+          icon: msg.icon,
+          accentColor: msg.accentColor,
+          isCollaborative: msg.isCollaborative,
+        });
+        if (updated) {
+          queueStore.refreshAutoDjPlaylistLabel(updated.id, updated.name);
+          this.broadcastPlaylists();
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: `Updated "${updated.name}"`,
+              toastType: "success",
+            })
+          );
+        }
+        break;
+      }
+
+      case "playlist:delete": {
+        if (!canUseDjDeck(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or Co-DJs can delete Office Playlists.",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+        const deleted = jukeboxDb.deleteOfficePlaylist(msg.playlistId);
+        if (deleted) {
+          if (queueStore.getState().autoDjPlaylistId === msg.playlistId) {
+            await queueStore.setAutoDjSource(null);
+          }
+          this.broadcastPlaylists();
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Office Playlist deleted",
+              toastType: "info",
+            })
+          );
+        }
+        break;
+      }
+
+      case "playlist:addTracks": {
+        if (ws.data.role === "listener") {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Listeners cannot edit Office Playlists.",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+        const target = jukeboxDb.getOfficePlaylistById(msg.playlistId);
+        if (!target) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Office Playlist not found.",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+        if (!target.isCollaborative && !canUseDjDeck(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: `"${target.name}" is locked to Host & Co-DJs only.`,
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+
+        const actorName = ws.data.nickname || (isHostAuthorized(ws, msg.token) ? "Host DJ" : "Coworker");
+        const addRes = jukeboxDb.addTracksToOfficePlaylist(
+          msg.playlistId,
+          Array.isArray(msg.tracks) ? msg.tracks : [],
+          { clientId, nickname: actorName }
+        );
+
+        this.broadcastPlaylists();
+        if (addRes.addedCount > 0) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: `Added ${addRes.addedCount} ${addRes.addedCount === 1 ? "track" : "tracks"} to "${target.name}"`,
+              toastType: "success",
+            })
+          );
+        } else {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: `Track is already in "${target.name}"`,
+              toastType: "info",
+            })
+          );
+        }
+        break;
+      }
+
+      case "playlist:removeTrack": {
+        const target = jukeboxDb.getOfficePlaylistById(msg.playlistId);
+        if (!target) break;
+        const trackItem = target.tracks.find((t) => t.id === msg.trackId);
+        const canRemove =
+          canUseDjDeck(ws, msg.token) ||
+          (target.isCollaborative && trackItem?.addedByClientId === clientId);
+        if (!canRemove) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "You can only remove tracks you added to a collaborative playlist.",
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+        const removed = jukeboxDb.removeTrackFromOfficePlaylist(msg.playlistId, msg.trackId);
+        if (removed) {
+          this.broadcastPlaylists();
+        }
+        break;
+      }
+
+      case "playlist:reorderTrack": {
+        if (!canUseDjDeck(ws, msg.token)) break;
+        const updated = jukeboxDb.reorderOfficePlaylistTrack(
+          msg.playlistId,
+          msg.trackId,
+          msg.toIndex
+        );
+        if (updated) {
+          this.broadcastPlaylists();
         }
         break;
       }
@@ -715,7 +1699,7 @@ export class JukeboxWsHub {
       }
 
       case "setKaraokeMode": {
-        if (canControlPlayback(ws, msg.token)) {
+        if (canUseDjDeck(ws, msg.token)) {
           queueStore.setKaraokeMode(msg.enabled, msg.level);
         }
         break;
@@ -893,11 +1877,15 @@ export class JukeboxWsHub {
 
       case "chat:send": {
         const text = (msg.text || "").trim().slice(0, 200);
-        if (!text) break;
+        const hasGifPayload = Boolean(msg.gif && typeof msg.gif.url === "string" && msg.gif.url.trim());
+        const hasImagePayload = Boolean(msg.image && typeof msg.image.dataUrl === "string" && msg.image.dataUrl.trim());
+        const hasVoicePayload = Boolean(msg.voiceNote && typeof msg.voiceNote.dataUrl === "string" && msg.voiceNote.dataUrl.trim());
+        if (!text && !hasGifPayload && !hasImagePayload && !hasVoicePayload) break;
 
         const now = Date.now();
         const lastTime = this.lastChatTimes.get(ws.data.id) || 0;
-        if (now - lastTime < 500) {
+        const cooldownMs = hasImagePayload || hasVoicePayload ? 1000 : 500;
+        if (now - lastTime < cooldownMs) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -908,23 +1896,274 @@ export class JukeboxWsHub {
           break;
         }
 
+        const senderNickname = ws.data.nickname || (ws.data.isAdmin ? "Host DJ 🎧" : "Anonymous");
+        const persistedMetadata: Record<string, any> = {};
+        const liveMetadata: Record<string, any> = {};
+
+        if (hasGifPayload && msg.gif) {
+          const resolvedGif = await resolveGifUrl(msg.gif.url, msg.gif.title, msg.gif.provider);
+          if (!resolvedGif) {
+            ws.send(
+              JSON.stringify({
+                type: "toast",
+                message: "Invalid or unsupported GIF link! Use a direct .gif/.webp, Giphy, or Tenor link.",
+                toastType: "warning",
+              })
+            );
+            break;
+          }
+          persistedMetadata.gif = resolvedGif;
+          liveMetadata.gif = resolvedGif;
+          jukeboxDb.upsertRoomGif({
+            url: resolvedGif.url,
+            previewUrl: resolvedGif.previewUrl,
+            title: resolvedGif.title || text.slice(0, 60),
+            tags: text.slice(0, 80),
+            provider: resolvedGif.provider || "link",
+            addedBy: senderNickname,
+          });
+        }
+
+        if (hasImagePayload && msg.image) {
+          const imageRes = validateEphemeralImage(msg.image);
+          if (!imageRes.ok) {
+            ws.send(
+              JSON.stringify({
+                type: "toast",
+                message: imageRes.error,
+                toastType: "warning",
+              })
+            );
+            break;
+          }
+          persistedMetadata.ephemeralImage = imageRes.persisted;
+          liveMetadata.ephemeralImage = imageRes.live;
+        }
+
+        if (hasVoicePayload && msg.voiceNote) {
+          const voiceRes = validateEphemeralVoice(msg.voiceNote);
+          if (!voiceRes.ok) {
+            ws.send(
+              JSON.stringify({
+                type: "toast",
+                message: voiceRes.error,
+                toastType: "warning",
+              })
+            );
+            break;
+          }
+          persistedMetadata.ephemeralVoice = voiceRes.persisted;
+          liveMetadata.ephemeralVoice = voiceRes.live;
+        }
+
+        if (typeof msg.replyToId === "number" && msg.replyToId > 0) {
+          const quoted = jukeboxDb.getChatMessageById(msg.replyToId);
+          if (quoted) {
+            const snippetText = (quoted.text || "").trim().slice(0, 120);
+            const fallbackLabel = quoted.metadata?.gif
+              ? "[GIF]"
+              : quoted.metadata?.ephemeralImage
+                ? "[Photo]"
+                : quoted.metadata?.ephemeralVoice
+                  ? "[Voice note]"
+                  : "";
+            const replyTo: ChatQuoteMetadata = {
+              id: quoted.id,
+              nickname: quoted.nickname,
+              role: quoted.role,
+              category: quoted.category,
+              text: snippetText || fallbackLabel,
+              hasGif: Boolean(quoted.metadata?.gif),
+              hasImage: Boolean(quoted.metadata?.ephemeralImage),
+              hasVoice: Boolean(quoted.metadata?.ephemeralVoice),
+            };
+            persistedMetadata.replyTo = replyTo;
+            liveMetadata.replyTo = replyTo;
+          }
+        }
+
         this.lastChatTimes.set(ws.data.id, now);
-        this.logActivity({
+        // Save ONLY persistedMetadata (zero binary image/voice bytes stored in SQLite)
+        const savedMsg = jukeboxDb.saveChatMessage({
+          clientId: ws.data.id,
+          nickname: senderNickname,
+          role: ws.data.role,
           category: "chat",
           type: "chat",
           text,
-          sender: {
-            clientId: ws.data.id,
-            nickname: ws.data.nickname || (ws.data.isAdmin ? "Host DJ 🎧" : "Anonymous"),
-            role: ws.data.role,
+          metadata: persistedMetadata,
+        });
+
+        this.broadcast({
+          type: "chat:new",
+          message: {
+            ...savedMsg,
+            metadata: liveMetadata,
           },
+        });
+        break;
+      }
+
+      // Live Stage Mic (WebRTC P2P Signaling)
+      case "voice:joinStage": {
+        const res = voiceStageManager.joinStage({
+          clientId: ws.data.id,
+          nickname: ws.data.nickname || (ws.data.isAdmin ? "Host DJ 🎧" : "Anonymous"),
+          role: ws.data.role,
+          isHostOrDj: canUseDjDeck(ws),
+          rawMode: msg.rawMode,
+        });
+        if (!res.ok) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: res.error,
+              toastType: "warning",
+            })
+          );
+          break;
+        }
+        this.broadcast({
+          type: "voice:stateSync",
+          state: res.state,
+        });
+        ws.send(
+          JSON.stringify({
+            type: "voice:listenersSync",
+            listenerIds: voiceStageManager.getListenerIds(ws.data.id),
+          } satisfies ServerMessage)
+        );
+        break;
+      }
+
+      case "voice:leaveStage": {
+        if (voiceStageManager.leaveStage(ws.data.id)) {
+          this.broadcast({
+            type: "voice:stateSync",
+            state: voiceStageManager.getState(),
+          });
+        }
+        break;
+      }
+
+      case "voice:setMuted": {
+        if (voiceStageManager.setMuted(ws.data.id, Boolean(msg.muted))) {
+          this.broadcast({
+            type: "voice:stateSync",
+            state: voiceStageManager.getState(),
+          });
+        }
+        break;
+      }
+
+      case "voice:setRawMode": {
+        if (voiceStageManager.setRawMode(ws.data.id, Boolean(msg.rawMode))) {
+          this.broadcast({
+            type: "voice:stateSync",
+            state: voiceStageManager.getState(),
+          });
+        }
+        break;
+      }
+
+      case "voice:setListening": {
+        const enabled = Boolean(msg.enabled);
+        const changed = voiceStageManager.setListening(ws.data.id, enabled);
+        if (changed) {
+          this.broadcast({
+            type: "voice:stateSync",
+            state: voiceStageManager.getState(),
+          });
+        }
+        // Always notify active speakers on enable so reconnects/re-syncs establish WebRTC peers cleanly
+        if (changed || enabled) {
+          const eventType = enabled ? "voice:listenerJoined" : "voice:listenerLeft";
+          for (const speakerId of voiceStageManager.getSpeakerIds(ws.data.id)) {
+            const speakerWs = this.clientSockets.get(speakerId);
+            if (speakerWs) {
+              try {
+                speakerWs.send(
+                  JSON.stringify({
+                    type: eventType,
+                    listenerId: ws.data.id,
+                  } satisfies ServerMessage)
+                );
+              } catch {}
+            }
+          }
+        }
+        break;
+      }
+
+      case "voice:signal": {
+        if (!msg.targetClientId || !msg.signal || typeof msg.signal.type !== "string") break;
+        const targetWs = this.clientSockets.get(msg.targetClientId);
+        if (!targetWs || targetWs === ws) break;
+        try {
+          targetWs.send(
+            JSON.stringify({
+              type: "voice:signal",
+              fromClientId: ws.data.id,
+              signal: msg.signal,
+            } satisfies ServerMessage)
+          );
+        } catch {}
+        break;
+      }
+
+      case "voice:kickSpeaker": {
+        if (!canUseDjDeck(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or a DJ can remove a speaker from the stage.",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        if (voiceStageManager.kickSpeaker(msg.targetClientId)) {
+          this.broadcast({
+            type: "voice:stateSync",
+            state: voiceStageManager.getState(),
+          });
+          const targetWs = this.clientSockets.get(msg.targetClientId);
+          if (targetWs) {
+            try {
+              targetWs.send(
+                JSON.stringify({
+                  type: "voice:kicked",
+                  reason: "Removed from Live Stage Mic by Host/DJ",
+                } satisfies ServerMessage)
+              );
+            } catch {}
+          }
+        }
+        break;
+      }
+
+      case "voice:setLocked": {
+        if (!canUseDjDeck(ws, msg.token)) {
+          ws.send(
+            JSON.stringify({
+              type: "toast",
+              message: "Only the Host or a DJ can lock or unlock the Live Stage Mic.",
+              toastType: "error",
+            })
+          );
+          break;
+        }
+        const nextState = voiceStageManager.setLocked(Boolean(msg.locked));
+        this.broadcast({
+          type: "voice:stateSync",
+          state: nextState,
         });
         break;
       }
 
       // Trivia Song Guess Game Handlers
       case "trivia:create": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -972,7 +2211,7 @@ export class JukeboxWsHub {
       }
 
       case "trivia:setHostPlaying": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -987,7 +2226,7 @@ export class JukeboxWsHub {
       }
 
       case "trivia:forceStart": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1022,7 +2261,7 @@ export class JukeboxWsHub {
       }
 
       case "trivia:skipQuestion": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1037,7 +2276,7 @@ export class JukeboxWsHub {
       }
 
       case "trivia:close": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1053,7 +2292,7 @@ export class JukeboxWsHub {
 
       // Lyric Bomb Game Handlers
       case "lyricbomb:create": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1083,7 +2322,7 @@ export class JukeboxWsHub {
       }
 
       case "lyricbomb:setHostPlaying": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1108,7 +2347,7 @@ export class JukeboxWsHub {
       }
 
       case "lyricbomb:setStartingDuration": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1125,7 +2364,7 @@ export class JukeboxWsHub {
       }
 
       case "lyricbomb:start": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1215,7 +2454,7 @@ export class JukeboxWsHub {
       }
 
       case "lyricbomb:skipSong": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1239,7 +2478,7 @@ export class JukeboxWsHub {
       }
 
       case "lyricbomb:rematch": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1254,7 +2493,7 @@ export class JukeboxWsHub {
       }
 
       case "lyricbomb:close": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1270,7 +2509,7 @@ export class JukeboxWsHub {
 
       // --- Beat Sprinter Game Cases ---
       case "beatsprinter:create": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1300,7 +2539,7 @@ export class JukeboxWsHub {
       }
 
       case "beatsprinter:setHostPlaying": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1315,7 +2554,7 @@ export class JukeboxWsHub {
       }
 
       case "beatsprinter:setTotalRaces": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1335,7 +2574,7 @@ export class JukeboxWsHub {
       }
 
       case "beatsprinter:start": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1389,7 +2628,7 @@ export class JukeboxWsHub {
       }
 
       case "beatsprinter:nextRace": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1404,7 +2643,7 @@ export class JukeboxWsHub {
       }
 
       case "beatsprinter:rematch": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1419,7 +2658,7 @@ export class JukeboxWsHub {
       }
 
       case "beatsprinter:close": {
-        if (!canControlPlayback(ws, msg.token)) {
+        if (!canUseDjDeck(ws, msg.token)) {
           ws.send(
             JSON.stringify({
               type: "toast",
@@ -1433,6 +2672,44 @@ export class JukeboxWsHub {
         break;
       }
     }
+  }
+
+  private sendVibeCheckAck(ws: ServerWebSocket<WsUserData>) {
+    const state = queueStore.getState();
+    try {
+      ws.send(
+        JSON.stringify({
+          type: "vibeCheckAck",
+          trackQueueId: state.nowPlaying?.queueId ?? null,
+          hasVoted: queueStore.hasVibeCheckVoted(ws.data.id),
+        })
+      );
+    } catch {}
+  }
+
+  private broadcastVibeCheckSkip(trackTitle: string) {
+    this.broadcast({
+      type: "vibeCheckSkipped",
+      trackTitle,
+    });
+    queueStore.toast(
+      "Crowd Vibe Check! Ruangan pengen ganti suasana, lanjut ke lagu berikutnya~ ⏭️✨",
+      "info"
+    );
+    this.logActivity({
+      category: "song",
+      type: "vibe_check_skip",
+      text: `🔄 Vibe Check ruangan tercapai — suasana berganti dari "${trackTitle}" ke lagu berikutnya!`,
+      metadata: { title: trackTitle },
+    });
+  }
+
+  private broadcastPlaylists() {
+    this.broadcast({
+      type: "playlists:updated",
+      customPlaylists: jukeboxDb.listOfficePlaylists(),
+      autoMixes: autoMixService.getAutoGeneratedMixes(),
+    });
   }
 
   public broadcast(msg: ServerMessage) {

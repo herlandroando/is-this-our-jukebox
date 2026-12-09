@@ -1,13 +1,23 @@
 import { ref, shallowRef } from "vue";
 import type {
+  AutoMixSeedConfig,
+  ChatGifMetadata,
   ClientMessage,
+  FavoriteTrack,
   MemberRole,
+  OfficePlaylistAccent,
+  OfficePlaylistDetail,
   ReactionBroadcastItem,
+  RoomFavoriteTrack,
+  RoomGuardrails,
   ServerMessage,
   ServerState,
+  SearchResult,
   ShoutoutBroadcastItem,
   ToastItem,
   ChatMessage,
+  VoiceStageState,
+  VoiceSignalPayload,
 } from "./types.ts";
 
 export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "offline";
@@ -15,6 +25,7 @@ export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "of
 export class JukeboxClient {
   private ws: WebSocket | null = null;
   private token: string = "";
+  private sessionToken: string = "";
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
 
@@ -22,6 +33,7 @@ export class JukeboxClient {
   public isAdmin = ref(false);
   public myRole = ref<MemberRole>("member");
   public clientId = ref("");
+  public djPasscode = ref("");
   public state = shallowRef<ServerState | null>(null);
   public toasts = ref<ToastItem[]>([]);
   public currentTime = ref(0);
@@ -45,12 +57,43 @@ export class JukeboxClient {
   // Chat State
   public unreadChatCount = ref(0);
 
+  // Live Stage Mic State
+  public voiceStage = ref<VoiceStageState>({
+    speakers: [],
+    listenerCount: 0,
+    maxSpeakers: 4,
+    locked: false,
+  });
+
+  // Office Library: Shared Playlists, Auto-Mixes & Room Favorites
+  public customPlaylists = shallowRef<OfficePlaylistDetail[]>([]);
+  public autoMixes = shallowRef<OfficePlaylistDetail[]>([]);
+  public roomFavorites = shallowRef<RoomFavoriteTrack[]>([]);
+
+  // App Version & Build Info
+  public serverVersion = ref("");
+  public serverBuildId = ref("");
+
+  // Anonymous Vibe Check State (private vote ack for current user)
+  public hasVibeCheckVoted = ref(false);
+  public vibeCheckTrackQueueId = ref<string | null>(null);
+
   private timeListeners = new Set<(currentTime: number, duration: number) => void>();
   private seekListeners = new Set<(time: number) => void>();
   private reactionListeners = new Set<(reaction: ReactionBroadcastItem) => void>();
   private shoutoutListeners = new Set<(shoutout: ShoutoutBroadcastItem) => void>();
   private chatListeners = new Set<(msg: ChatMessage) => void>();
+  private voiceSignalListeners = new Set<(payload: { fromClientId: string; signal: VoiceSignalPayload }) => void>();
+  private voiceListenersSyncListeners = new Set<(listenerIds: string[]) => void>();
+  private voiceListenerJoinedListeners = new Set<(listenerId: string) => void>();
+  private voiceListenerLeftListeners = new Set<(listenerId: string) => void>();
+  private voiceKickedListeners = new Set<(reason?: string) => void>();
+  private favoritesSyncListeners = new Set<(personal?: FavoriteTrack[]) => void>();
+  private welcomeListeners = new Set<() => void>();
+  private serverBuildListeners = new Set<(payload: { version: string; buildId: string }) => void>();
+  private forceReloadListeners = new Set<(payload: { version: string; buildId: string; reason?: string; triggeredBy?: string }) => void>();
   private comboResetListeners = new Set<(lastCombo: number, emoji?: string) => void>();
+  private vibeCheckSkippedListeners = new Set<(trackTitle: string) => void>();
   private triviaTimerStartListeners = new Set<
     (payload: {
       roundIndex: number;
@@ -74,6 +117,13 @@ export class JukeboxClient {
       } catch {}
     }
     this.clientId.value = storedId;
+    try {
+      this.sessionToken = localStorage.getItem("jukebox_session_token") || "";
+    } catch {}
+  }
+
+  public getToken(): string {
+    return this.token;
   }
 
   public setToken(token: string) {
@@ -85,6 +135,7 @@ export class JukeboxClient {
           type: "hello",
           token,
           clientId: this.clientId.value,
+          sessionToken: this.sessionToken || undefined,
           nickname: localStorage.getItem("jukebox_nickname") || undefined,
         });
       }
@@ -109,6 +160,9 @@ export class JukeboxClient {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const url = new URL(`${protocol}//${window.location.host}/ws`);
     url.searchParams.set("clientId", this.clientId.value);
+    if (this.sessionToken) {
+      url.searchParams.set("sessionToken", this.sessionToken);
+    }
     const storedNickname = localStorage.getItem("jukebox_nickname");
     if (storedNickname) {
       url.searchParams.set("nickname", storedNickname);
@@ -140,6 +194,7 @@ export class JukeboxClient {
         type: "hello",
         token: this.token,
         clientId: this.clientId.value,
+        sessionToken: this.sessionToken || undefined,
         nickname: localStorage.getItem("jukebox_nickname") || undefined,
       });
       // Jika game tebak lagu sedang aktif, langsung kirim join untuk reconnect / sync
@@ -203,11 +258,46 @@ export class JukeboxClient {
       case "welcome":
         this.isAdmin.value = msg.isAdmin;
         if (msg.role) this.myRole.value = msg.role;
+        if (msg.sessionToken) {
+          this.sessionToken = msg.sessionToken;
+          try {
+            localStorage.setItem("jukebox_session_token", msg.sessionToken);
+          } catch {}
+        }
+        if (msg.djPasscode !== undefined) {
+          this.djPasscode.value = msg.djPasscode;
+        }
         if (msg.clientId) {
           this.clientId.value = msg.clientId;
           try {
             localStorage.setItem("jukebox_client_id", msg.clientId);
           } catch {}
+        }
+        if (msg.version) this.serverVersion.value = msg.version;
+        if (msg.buildId) this.serverBuildId.value = msg.buildId;
+        if (msg.version || msg.buildId) {
+          for (const cb of this.serverBuildListeners) {
+            cb({
+              version: msg.version || "",
+              buildId: msg.buildId || "",
+            });
+          }
+        }
+        for (const cb of this.welcomeListeners) {
+          cb();
+        }
+        break;
+
+      case "app:forceReload":
+        if (msg.version) this.serverVersion.value = msg.version;
+        if (msg.buildId) this.serverBuildId.value = msg.buildId;
+        for (const cb of this.forceReloadListeners) {
+          cb({
+            version: msg.version,
+            buildId: msg.buildId,
+            reason: msg.reason,
+            triggeredBy: msg.triggeredBy,
+          });
         }
         break;
 
@@ -219,6 +309,18 @@ export class JukeboxClient {
         this.addToast(msg.message, "success");
         break;
 
+      case "roleExpired":
+        this.myRole.value = msg.role;
+        if (msg.previousRole === "host") {
+          this.isAdmin.value = false;
+        }
+        this.addToast(msg.message, "warning");
+        break;
+
+      case "djPasscodeSync":
+        this.djPasscode.value = msg.djPasscode;
+        break;
+
       case "stateSync":
         this.state.value = msg.state;
         if (msg.state.currentTime !== undefined) {
@@ -227,12 +329,30 @@ export class JukeboxClient {
         if (msg.state.duration !== undefined) {
           this.duration.value = msg.state.duration;
         }
+        // Reset local Vibe Check ack when track changes
+        if ((msg.state.nowPlaying?.queueId ?? null) !== this.vibeCheckTrackQueueId.value) {
+          this.hasVibeCheckVoted.value = false;
+          this.vibeCheckTrackQueueId.value = msg.state.nowPlaying?.queueId ?? null;
+        }
         // Keep myRole in sync with state.members if updated
         if (msg.state.members) {
           const self = msg.state.members.find((m) => m.clientId === this.clientId.value);
           if (self && self.role !== this.myRole.value) {
             this.myRole.value = self.role;
           }
+        }
+        break;
+
+      case "vibeCheckAck":
+        this.vibeCheckTrackQueueId.value = msg.trackQueueId;
+        this.hasVibeCheckVoted.value = msg.hasVoted;
+        break;
+
+      case "vibeCheckSkipped":
+        this.hasVibeCheckVoted.value = false;
+        this.vibeCheckTrackQueueId.value = null;
+        for (const cb of this.vibeCheckSkippedListeners) {
+          cb(msg.trackTitle);
         }
         break;
 
@@ -266,6 +386,40 @@ export class JukeboxClient {
         this.addToast(msg.message, msg.toastType);
         break;
 
+      case "playlistQueued": {
+        const parts: string[] = [];
+        if (msg.skippedQuota > 0) parts.push(`${msg.skippedQuota} over quota`);
+        if (msg.skippedDuration > 0) parts.push(`${msg.skippedDuration} over duration cap`);
+        if (msg.skippedDuplicates > 0) parts.push(`${msg.skippedDuplicates} duplicates`);
+        if (msg.skippedCooldown > 0) parts.push(`${msg.skippedCooldown} on cooldown`);
+        if (msg.cappedByBatchLimit > 0) parts.push(`${msg.cappedByBatchLimit} past batch cap`);
+
+        if (msg.addedCount > 0 && parts.length > 0) {
+          this.addToast(
+            `Playlist "${msg.playlistTitle || "Playlist"}": queued ${msg.addedCount} ${msg.addedCount === 1 ? "track" : "tracks"} (${parts.join(", ")})`,
+            "info"
+          );
+        } else if (msg.addedCount > 0) {
+          this.addToast(
+            `Queued ${msg.addedCount} ${msg.addedCount === 1 ? "track" : "tracks"} from "${msg.playlistTitle || "Playlist"}"`,
+            "success"
+          );
+        }
+        break;
+      }
+
+      case "playlists:updated":
+        this.customPlaylists.value = msg.customPlaylists || [];
+        this.autoMixes.value = msg.autoMixes || [];
+        break;
+
+      case "favorites:roomUpdated":
+        this.roomFavorites.value = msg.roomFavorites || [];
+        for (const cb of this.favoritesSyncListeners) {
+          cb(msg.personalFavorites);
+        }
+        break;
+
       case "reactionBroadcast":
         for (const cb of this.reactionListeners) {
           cb(msg);
@@ -281,6 +435,40 @@ export class JukeboxClient {
       case "chat:new":
         for (const cb of this.chatListeners) {
           cb(msg.message);
+        }
+        break;
+
+      case "voice:stateSync":
+        this.voiceStage.value = msg.state;
+        break;
+
+      case "voice:listenersSync":
+        for (const cb of this.voiceListenersSyncListeners) {
+          cb(msg.listenerIds || []);
+        }
+        break;
+
+      case "voice:listenerJoined":
+        for (const cb of this.voiceListenerJoinedListeners) {
+          cb(msg.listenerId);
+        }
+        break;
+
+      case "voice:listenerLeft":
+        for (const cb of this.voiceListenerLeftListeners) {
+          cb(msg.listenerId);
+        }
+        break;
+
+      case "voice:signal":
+        for (const cb of this.voiceSignalListeners) {
+          cb({ fromClientId: msg.fromClientId, signal: msg.signal });
+        }
+        break;
+
+      case "voice:kicked":
+        for (const cb of this.voiceKickedListeners) {
+          cb(msg.reason);
         }
         break;
 
@@ -533,8 +721,86 @@ export class JukeboxClient {
     return () => this.chatListeners.delete(cb);
   }
 
-  public sendChat(text: string) {
-    this.send({ type: "chat:send", text });
+  public sendChat(
+    payload:
+      | string
+      | {
+          text?: string;
+          gif?: ChatGifMetadata;
+          image?: { dataUrl: string; width?: number; height?: number };
+          voiceNote?: { dataUrl: string; durationSec: number; peaks?: number[] };
+          replyToId?: number;
+        }
+  ) {
+    if (typeof payload === "string") {
+      this.send({ type: "chat:send", text: payload });
+    } else {
+      this.send({
+        type: "chat:send",
+        text: payload.text,
+        gif: payload.gif,
+        image: payload.image,
+        voiceNote: payload.voiceNote,
+        replyToId: payload.replyToId,
+      });
+    }
+  }
+
+  public onVoiceSignal(cb: (payload: { fromClientId: string; signal: VoiceSignalPayload }) => void): () => void {
+    this.voiceSignalListeners.add(cb);
+    return () => this.voiceSignalListeners.delete(cb);
+  }
+
+  public onVoiceListenersSync(cb: (listenerIds: string[]) => void): () => void {
+    this.voiceListenersSyncListeners.add(cb);
+    return () => this.voiceListenersSyncListeners.delete(cb);
+  }
+
+  public onVoiceListenerJoined(cb: (listenerId: string) => void): () => void {
+    this.voiceListenerJoinedListeners.add(cb);
+    return () => this.voiceListenerJoinedListeners.delete(cb);
+  }
+
+  public onVoiceListenerLeft(cb: (listenerId: string) => void): () => void {
+    this.voiceListenerLeftListeners.add(cb);
+    return () => this.voiceListenerLeftListeners.delete(cb);
+  }
+
+  public onVoiceKicked(cb: (reason?: string) => void): () => void {
+    this.voiceKickedListeners.add(cb);
+    return () => this.voiceKickedListeners.delete(cb);
+  }
+
+  public joinVoiceStage(rawMode = false) {
+    this.send({ type: "voice:joinStage", rawMode });
+  }
+
+  public leaveVoiceStage() {
+    this.send({ type: "voice:leaveStage" });
+  }
+
+  public setVoiceMuted(muted: boolean) {
+    this.send({ type: "voice:setMuted", muted });
+  }
+
+  public setVoiceRawMode(rawMode: boolean) {
+    this.send({ type: "voice:setRawMode", rawMode });
+  }
+
+  public setVoiceListening(enabled: boolean) {
+    this.send({ type: "voice:setListening", enabled });
+  }
+
+  public sendVoiceSignal(targetClientId: string, signal: VoiceSignalPayload) {
+    this.send({ type: "voice:signal", targetClientId, signal });
+  }
+
+  public kickVoiceSpeaker(targetClientId: string) {
+    this.send({ type: "voice:kickSpeaker", targetClientId, token: this.token || undefined });
+  }
+
+  public setVoiceStageLocked(locked: boolean) {
+    this.send({ type: "voice:setLocked", locked, token: this.token || undefined });
   }
 
   public resetUnreadChatCount() {
@@ -574,6 +840,23 @@ export class JukeboxClient {
 
   public setDjPasscode(passcode: string) {
     this.send({ type: "setDjPasscode", passcode, token: this.token });
+  }
+
+  public resetAllRoles() {
+    this.send({ type: "resetAllRoles", token: this.token });
+  }
+
+  public toggleVibeCheck() {
+    this.send({ type: "toggleVibeCheck" });
+  }
+
+  public updateGuardrails(guardrails: Partial<RoomGuardrails>) {
+    this.send({ type: "updateGuardrails", guardrails, token: this.token || undefined });
+  }
+
+  public onVibeCheckSkipped(cb: (trackTitle: string) => void): () => void {
+    this.vibeCheckSkippedListeners.add(cb);
+    return () => this.vibeCheckSkippedListeners.delete(cb);
   }
 
   public addToast(message: string, type: ToastItem["type"] = "info") {
@@ -731,6 +1014,139 @@ export class JukeboxClient {
 
   public closeBeatSprinter() {
     this.send({ type: "beatsprinter:close", token: this.token || undefined });
+  }
+
+  public requestPlaylist(
+    tracks: SearchResult[],
+    options?: { playlistTitle?: string; shuffle?: boolean; nickname?: string }
+  ) {
+    this.send({
+      type: "requestPlaylist",
+      tracks,
+      playlistTitle: options?.playlistTitle,
+      shuffle: options?.shuffle,
+      nickname: options?.nickname,
+      token: this.token || undefined,
+    });
+  }
+
+  // --- Office Library: Favorites, Playlists & Auto-DJ Station ---
+
+  public onWelcome(cb: () => void): () => void {
+    this.welcomeListeners.add(cb);
+    return () => this.welcomeListeners.delete(cb);
+  }
+
+  public onFavoritesSynced(cb: (personal?: FavoriteTrack[]) => void): () => void {
+    this.favoritesSyncListeners.add(cb);
+    return () => this.favoritesSyncListeners.delete(cb);
+  }
+
+  public syncFavorites(tracks: SearchResult[]) {
+    this.send({ type: "favorites:sync", tracks });
+  }
+
+  public toggleServerFavorite(track: SearchResult, isFavorite: boolean) {
+    this.send({ type: "favorites:toggle", track, isFavorite });
+  }
+
+  public createOfficePlaylist(payload: {
+    name: string;
+    description?: string;
+    icon?: string;
+    accentColor?: OfficePlaylistAccent;
+    isCollaborative?: boolean;
+    sourceType?: "manual" | "auto_mix" | "imported";
+    autoSeed?: AutoMixSeedConfig;
+    tracks?: SearchResult[];
+  }) {
+    this.send({
+      type: "playlist:create",
+      ...payload,
+      token: this.token || undefined,
+    });
+  }
+
+  public updateOfficePlaylist(
+    playlistId: string,
+    patch: {
+      name?: string;
+      description?: string;
+      icon?: string;
+      accentColor?: OfficePlaylistAccent;
+      isCollaborative?: boolean;
+    }
+  ) {
+    this.send({
+      type: "playlist:update",
+      playlistId,
+      ...patch,
+      token: this.token || undefined,
+    });
+  }
+
+  public deleteOfficePlaylist(playlistId: string) {
+    this.send({
+      type: "playlist:delete",
+      playlistId,
+      token: this.token || undefined,
+    });
+  }
+
+  public addTracksToOfficePlaylist(playlistId: string, tracks: SearchResult[]) {
+    this.send({
+      type: "playlist:addTracks",
+      playlistId,
+      tracks,
+      token: this.token || undefined,
+    });
+  }
+
+  public removeTrackFromOfficePlaylist(playlistId: string, trackId: string) {
+    this.send({
+      type: "playlist:removeTrack",
+      playlistId,
+      trackId,
+      token: this.token || undefined,
+    });
+  }
+
+  public reorderOfficePlaylistTrack(playlistId: string, trackId: string, toIndex: number) {
+    this.send({
+      type: "playlist:reorderTrack",
+      playlistId,
+      trackId,
+      toIndex,
+      token: this.token || undefined,
+    });
+  }
+
+  public setAutoDjSource(playlistId: string | null) {
+    this.send({
+      type: "setAutoDjSource",
+      playlistId,
+      token: this.token || undefined,
+    });
+  }
+
+  public onServerBuildInfo(cb: (payload: { version: string; buildId: string }) => void): () => void {
+    this.serverBuildListeners.add(cb);
+    return () => this.serverBuildListeners.delete(cb);
+  }
+
+  public onForceReload(
+    cb: (payload: { version: string; buildId: string; reason?: string; triggeredBy?: string }) => void
+  ): () => void {
+    this.forceReloadListeners.add(cb);
+    return () => this.forceReloadListeners.delete(cb);
+  }
+
+  public forceReloadClients(reason?: string) {
+    this.send({
+      type: "admin:forceReloadClients",
+      reason,
+      token: this.token || undefined,
+    });
   }
 
   public send(msg: ClientMessage) {

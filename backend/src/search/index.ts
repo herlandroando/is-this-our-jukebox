@@ -1,6 +1,16 @@
 import YTMusic from "ytmusic-api";
 import Soundcloud from "soundcloud.ts";
-import type { AudioProvider, SearchFilterProvider, SearchResult } from "../types.ts";
+import type {
+  AudioProvider,
+  CatalogResolveResponse,
+  SearchFilterProvider,
+  SearchResult,
+} from "../types.ts";
+import {
+  parseCatalogInput,
+  resolvePlaylistTracks,
+  resolveSingleTrackByUrl,
+} from "./playlist.ts";
 
 let ytMusicClient: YTMusic | null = null;
 let ytMusicInit: Promise<YTMusic> | null = null;
@@ -328,6 +338,77 @@ export async function searchTracks(
   // Default to YouTube Music ("yt_music", "yt", or unspecified)
   const res = await searchYTMusic(trimmed);
   return signal?.aborted ? [] : res;
+}
+
+/**
+ * Resolves a Catalog query: detects single track links, playlist/mix URLs,
+ * or watch+list links, falling back to standard keyword search for plain text.
+ */
+export async function resolveCatalogQuery(
+  query: string,
+  provider?: SearchFilterProvider | AudioProvider | string,
+  signal?: AbortSignal
+): Promise<CatalogResolveResponse> {
+  const trimmed = query.trim();
+  if (!trimmed || signal?.aborted) {
+    return { mode: "search", tracks: [] };
+  }
+
+  const parsed = parseCatalogInput(trimmed);
+
+  if (parsed.kind === "youtube_playlist" || parsed.kind === "soundcloud_playlist") {
+    const resolved = await resolvePlaylistTracks(
+      parsed.kind === "youtube_playlist" ? parsed.playlistId : parsed.url,
+      { maxTracks: 50, signal }
+    );
+    if (signal?.aborted) return { mode: "playlist", tracks: [] };
+    if (resolved) {
+      return {
+        mode: "playlist",
+        tracks: resolved.tracks,
+        playlist: resolved.playlist,
+      };
+    }
+    return { mode: "playlist", tracks: [] };
+  }
+
+  if (parsed.kind === "youtube_watch_with_list") {
+    const track = await resolveSingleTrackByUrl(parsed, signal);
+    if (signal?.aborted) return { mode: "track", tracks: [] };
+    if (track) {
+      return {
+        mode: "track",
+        tracks: [track],
+        relatedPlaylist: {
+          id: parsed.playlistId,
+          url: parsed.playlistUrl,
+          label: "Playlist Terkait Terdeteksi",
+        },
+      };
+    }
+    // If single video lookup failed, try resolving the playlist directly
+    const fallbackPl = await resolvePlaylistTracks(parsed.playlistId, { maxTracks: 50, signal });
+    if (fallbackPl) {
+      return {
+        mode: "playlist",
+        tracks: fallbackPl.tracks,
+        playlist: fallbackPl.playlist,
+      };
+    }
+    return { mode: "track", tracks: [] };
+  }
+
+  if (parsed.kind === "youtube_video" || parsed.kind === "soundcloud_track") {
+    const track = await resolveSingleTrackByUrl(parsed, signal);
+    if (signal?.aborted) return { mode: "track", tracks: [] };
+    return {
+      mode: "track",
+      tracks: track ? [track] : [],
+    };
+  }
+
+  const tracks = await searchTracks(trimmed, provider, signal);
+  return { mode: "search", tracks };
 }
 
 /**

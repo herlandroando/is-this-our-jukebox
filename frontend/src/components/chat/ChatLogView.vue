@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { jukeboxClient } from "../../shared/ws.ts";
-import { getChatHistory } from "../../shared/api.ts";
-import type { ChatMessage, MemberRole } from "../../shared/types.ts";
+import { getChatHistory, resolveGifUrl } from "../../shared/api.ts";
+import { reactionAudio } from "../../shared/useReactionSound.ts";
+import { compressImageFile } from "../../shared/mediaCompress.ts";
+import type { ChatGifMetadata, ChatMessage, MemberRole } from "../../shared/types.ts";
 import UiIcon from "../UiIcon.vue";
+import GifPickerPanel from "./GifPickerPanel.vue";
+import VoiceNoteRecorder from "./VoiceNoteRecorder.vue";
+import VoiceNotePlayer from "./VoiceNotePlayer.vue";
+import LiveStageMicBar from "./LiveStageMicBar.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -19,6 +25,21 @@ const props = withDefaults(
 );
 
 type FilterCategory = "all" | "chat" | "log";
+
+interface PendingImageAttachment {
+  dataUrl: string;
+  width: number;
+  height: number;
+  sizeBytes: number;
+}
+
+interface PendingVoiceAttachment {
+  dataUrl: string;
+  durationSec: number;
+  peaks: number[];
+  sizeBytes: number;
+}
+
 const selectedCategory = ref<FilterCategory>("all");
 
 const messages = ref<ChatMessage[]>([]);
@@ -29,8 +50,31 @@ const newUnreadBelow = ref(0);
 const isInitialLoaded = ref(false);
 
 const messageInput = ref("");
+const messageInputEl = ref<HTMLInputElement | null>(null);
 const isSending = ref(false);
 const scrollContainer = ref<HTMLElement | null>(null);
+
+// Quote / Reply state
+const replyingTo = ref<ChatMessage | null>(null);
+const highlightedMessageId = ref<number | null>(null);
+const quoteJumpNotice = ref("");
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+let jumpNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+// GIF Picker, Ephemeral Image, & Voice Note state
+const isGifPickerOpen = ref(false);
+const pendingGif = ref<ChatGifMetadata | null>(null);
+const pendingImage = ref<PendingImageAttachment | null>(null);
+const pendingVoiceNote = ref<PendingVoiceAttachment | null>(null);
+const isCompressingImage = ref(false);
+const isRecordingVoice = ref(false);
+const isDraggingImage = ref(false);
+const mediaError = ref("");
+const lightboxImageSrc = ref<string | null>(null);
+const imageFileInput = ref<HTMLInputElement | null>(null);
+const isResolvingLink = ref(false);
+const failedGifMessageIds = ref<Set<number>>(new Set());
+let mediaErrorTimer: ReturnType<typeof setTimeout> | null = null;
 
 let unsubscribeChat: (() => void) | null = null;
 let resizeObserver: ResizeObserver | null = null;
@@ -43,6 +87,37 @@ const QUICK_CHIPS = [
   "❤️ Love this one!",
   "👑 Nice pick DJ!",
 ];
+
+const canModerateGifs = computed(() => {
+  return props.myRole === "host" || props.myRole === "dj" || jukeboxClient.isAdmin.value;
+});
+
+const canSend = computed(() => {
+  return (
+    (Boolean(messageInput.value.trim()) ||
+      Boolean(pendingGif.value) ||
+      Boolean(pendingImage.value) ||
+      Boolean(pendingVoiceNote.value)) &&
+    !isSending.value &&
+    !isCompressingImage.value
+  );
+});
+
+const looksLikeGifLink = computed(() => {
+  const val = messageInput.value.trim();
+  if (!val || /\s/.test(val)) return false;
+  return isProbableGifUrl(val);
+});
+
+function isProbableGifUrl(val: string): boolean {
+  if (!/^https?:\/\//i.test(val)) return false;
+  return (
+    /\.(gif|webp)(?:$|[?#])/i.test(val) ||
+    /^https?:\/\/(?:www\.)?(?:giphy\.com\/gifs\/|media\d*\.giphy\.com\/|i\.giphy\.com\/|tenor\.com\/view\/|media\d*\.tenor\.com\/|c\.tenor\.com\/)/i.test(
+      val
+    )
+  );
+}
 
 function formatTime(timestamp: number): string {
   if (!timestamp) return "";
@@ -201,12 +276,241 @@ function handleIncomingMessage(msg: ChatMessage) {
   }
 }
 
-function sendMessage(text?: string) {
-  const content = (text !== undefined ? text : messageInput.value).trim();
-  if (!content || isSending.value) return;
+function startQuote(item: ChatMessage) {
+  replyingTo.value = item;
+  nextTick(() => {
+    messageInputEl.value?.focus();
+  });
+}
 
-  jukeboxClient.sendChat(content);
-  messageInput.value = "";
+function cancelQuote() {
+  replyingTo.value = null;
+}
+
+function scrollToQuotedMessage(targetId: number) {
+  if (!scrollContainer.value || !targetId) return;
+  const el = scrollContainer.value.querySelector<HTMLElement>(`#chat-msg-${targetId}`);
+  if (el) {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    highlightedMessageId.value = targetId;
+    if (highlightTimer) clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => {
+      highlightedMessageId.value = null;
+    }, 1800);
+  } else {
+    quoteJumpNotice.value = "Original message is earlier in history — scroll up to load more";
+    if (jumpNoticeTimer) clearTimeout(jumpNoticeTimer);
+    jumpNoticeTimer = setTimeout(() => {
+      quoteJumpNotice.value = "";
+    }, 2600);
+  }
+}
+
+function showMediaError(msg: string) {
+  mediaError.value = msg;
+  if (mediaErrorTimer) clearTimeout(mediaErrorTimer);
+  mediaErrorTimer = setTimeout(() => {
+    mediaError.value = "";
+  }, 4000);
+}
+
+function toggleGifPicker() {
+  isGifPickerOpen.value = !isGifPickerOpen.value;
+}
+
+function handleGifSelected(gif: ChatGifMetadata) {
+  pendingGif.value = gif;
+  pendingImage.value = null;
+  pendingVoiceNote.value = null;
+  isGifPickerOpen.value = false;
+  nextTick(() => {
+    messageInputEl.value?.focus();
+  });
+}
+
+async function resolveAndAttachLink(rawUrl: string) {
+  const url = rawUrl.trim();
+  if (!url || isResolvingLink.value) return;
+
+  isResolvingLink.value = true;
+  try {
+    const res = await resolveGifUrl(url);
+    if (!res.ok || !res.gif) {
+      showMediaError(res.error || "Could not resolve GIF URL");
+      return;
+    }
+    pendingGif.value = res.gif;
+    pendingImage.value = null;
+    pendingVoiceNote.value = null;
+    if (messageInput.value.trim() === url) {
+      messageInput.value = "";
+    }
+    nextTick(() => {
+      messageInputEl.value?.focus();
+    });
+  } catch {
+    showMediaError("Failed to validate GIF URL");
+  } finally {
+    isResolvingLink.value = false;
+  }
+}
+
+function triggerImagePicker() {
+  mediaError.value = "";
+  imageFileInput.value?.click();
+}
+
+async function attachCompressedImage(file: File) {
+  if (isCompressingImage.value) return;
+  isCompressingImage.value = true;
+  mediaError.value = "";
+  try {
+    const compressed = await compressImageFile(file);
+    pendingImage.value = {
+      dataUrl: compressed.dataUrl,
+      width: compressed.width,
+      height: compressed.height,
+      sizeBytes: compressed.sizeBytes,
+    };
+    pendingGif.value = null;
+    pendingVoiceNote.value = null;
+    isGifPickerOpen.value = false;
+    nextTick(() => {
+      messageInputEl.value?.focus();
+    });
+  } catch (err: any) {
+    showMediaError(err?.message || "Could not prepare image.");
+  } finally {
+    isCompressingImage.value = false;
+  }
+}
+
+async function handleImageFileSelected(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  await attachCompressedImage(file);
+}
+
+function handleVoiceRecorded(payload: PendingVoiceAttachment) {
+  mediaError.value = "";
+  pendingVoiceNote.value = payload;
+  pendingGif.value = null;
+  pendingImage.value = null;
+  isGifPickerOpen.value = false;
+}
+
+function handleDragOver(e: DragEvent) {
+  if (e.dataTransfer?.types?.includes("Files")) {
+    isDraggingImage.value = true;
+  }
+}
+
+function handleDragLeave(e: DragEvent) {
+  const related = e.relatedTarget as Node | null;
+  if (!related || !(e.currentTarget as HTMLElement)?.contains(related)) {
+    isDraggingImage.value = false;
+  }
+}
+
+async function handleDrop(e: DragEvent) {
+  isDraggingImage.value = false;
+  const files = e.dataTransfer?.files;
+  if (!files || files.length === 0) return;
+  const imgFile = Array.from(files).find((f) => f.type.startsWith("image/"));
+  if (!imgFile) {
+    showMediaError("Only image files can be dropped into chat.");
+    return;
+  }
+  await attachCompressedImage(imgFile);
+}
+
+async function handleComposerPaste(e: ClipboardEvent) {
+  const items = e.clipboardData?.items;
+  if (items) {
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          await attachCompressedImage(file);
+          return;
+        }
+      }
+    }
+  }
+
+  const pasted = e.clipboardData?.getData("text")?.trim() || "";
+  if (!pasted || /\s/.test(pasted)) return;
+  if (!isProbableGifUrl(pasted) || messageInput.value.trim()) return;
+
+  e.preventDefault();
+  const res = await resolveGifUrl(pasted);
+  if (res.ok && res.gif) {
+    pendingGif.value = res.gif;
+    pendingImage.value = null;
+    pendingVoiceNote.value = null;
+  } else {
+    messageInput.value = pasted;
+  }
+}
+
+function markGifFailed(messageId: number) {
+  const next = new Set(failedGifMessageIds.value);
+  next.add(messageId);
+  failedGifMessageIds.value = next;
+}
+
+function toggleChatSound() {
+  reactionAudio.prime();
+  reactionAudio.toggleChatSound();
+}
+
+function sendMessage(presetText?: string) {
+  reactionAudio.prime();
+  const content = (presetText !== undefined ? presetText : messageInput.value).trim();
+  const gif = presetText !== undefined ? undefined : pendingGif.value || undefined;
+  const image =
+    presetText !== undefined || !pendingImage.value
+      ? undefined
+      : {
+          dataUrl: pendingImage.value.dataUrl,
+          width: pendingImage.value.width,
+          height: pendingImage.value.height,
+        };
+  const voiceNote =
+    presetText !== undefined || !pendingVoiceNote.value
+      ? undefined
+      : {
+          dataUrl: pendingVoiceNote.value.dataUrl,
+          durationSec: pendingVoiceNote.value.durationSec,
+          peaks: pendingVoiceNote.value.peaks,
+        };
+  const replyToId = replyingTo.value?.id;
+
+  if ((!content && !gif && !image && !voiceNote) || isSending.value) return;
+
+  if (gif || image || voiceNote || replyToId) {
+    jukeboxClient.sendChat({
+      text: content,
+      gif,
+      image,
+      voiceNote,
+      replyToId,
+    });
+  } else {
+    jukeboxClient.sendChat(content);
+  }
+
+  if (presetText === undefined) {
+    messageInput.value = "";
+    pendingGif.value = null;
+    pendingImage.value = null;
+    pendingVoiceNote.value = null;
+    isGifPickerOpen.value = false;
+  }
+  replyingTo.value = null;
   isSending.value = true;
   setTimeout(() => {
     isSending.value = false;
@@ -217,6 +521,14 @@ function handleKeydown(e: KeyboardEvent) {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
     sendMessage();
+  } else if (e.key === "Escape") {
+    if (lightboxImageSrc.value) {
+      lightboxImageSrc.value = null;
+    } else if (isGifPickerOpen.value) {
+      isGifPickerOpen.value = false;
+    } else if (replyingTo.value) {
+      cancelQuote();
+    }
   }
 }
 
@@ -245,17 +557,25 @@ onBeforeUnmount(() => {
     resizeObserver.disconnect();
     resizeObserver = null;
   }
+  if (highlightTimer) clearTimeout(highlightTimer);
+  if (jumpNoticeTimer) clearTimeout(jumpNoticeTimer);
+  if (mediaErrorTimer) clearTimeout(mediaErrorTimer);
 });
 </script>
 
 <template>
-  <div class="chat-log-view flex flex-col h-full min-h-0 select-none bg-[#090b10]">
-    <!-- Top Filter Ribbon Tabs -->
+  <div
+    class="chat-log-view flex flex-col h-full min-h-0 select-none bg-[#090b10] relative"
+    @dragover.prevent="handleDragOver"
+    @dragleave="handleDragLeave"
+    @drop.prevent="handleDrop"
+  >
+    <!-- Top Filter Ribbon Tabs + Sound Notif Toggle -->
     <div class="filter-header shrink-0 flex items-center justify-between gap-2 px-3 py-2.5 border-b border-white/12 bg-[#11141d]">
       <div class="flex items-center gap-1.5 sm:gap-2">
         <button
           type="button"
-          class="channel-tab px-3 py-1 rounded-md font-display text-xs font-bold tracking-wider uppercase transition-all duration-150 cursor-pointer border"
+          class="channel-tab px-2.5 sm:px-3 py-1 rounded-md font-display text-[11px] sm:text-xs font-bold tracking-wider uppercase transition-all duration-150 cursor-pointer border"
           :class="[
             selectedCategory === 'all'
               ? 'bg-[#d4ff00] text-[#090b10] border-white'
@@ -268,7 +588,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          class="channel-tab px-3 py-1 rounded-md font-display text-xs font-bold tracking-wider uppercase transition-all duration-150 cursor-pointer border"
+          class="channel-tab px-2.5 sm:px-3 py-1 rounded-md font-display text-[11px] sm:text-xs font-bold tracking-wider uppercase transition-all duration-150 cursor-pointer border"
           :class="[
             selectedCategory === 'chat'
               ? 'bg-[#00f0ff] text-[#090b10] border-white'
@@ -281,7 +601,7 @@ onBeforeUnmount(() => {
 
         <button
           type="button"
-          class="channel-tab px-3 py-1 rounded-md font-display text-xs font-bold tracking-wider uppercase transition-all duration-150 cursor-pointer border"
+          class="channel-tab px-2.5 sm:px-3 py-1 rounded-md font-display text-[11px] sm:text-xs font-bold tracking-wider uppercase transition-all duration-150 cursor-pointer border"
           :class="[
             selectedCategory === 'log'
               ? 'bg-[#ff3366] text-white border-white'
@@ -289,15 +609,54 @@ onBeforeUnmount(() => {
           ]"
           @click="setCategory('log')"
         >
-          <span>ACTIVITY LOG</span>
+          <span>ACTIVITY</span>
         </button>
       </div>
 
-      <div class="hidden sm:flex items-center gap-2 text-[10px] font-mono text-[#9ba3b8]">
-        <span class="w-2 h-2 rounded-full bg-[#10b981] animate-pulse"></span>
-        <span>LIVE FEED</span>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="px-2 py-1 rounded-md border text-[10px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
+          :class="[
+            reactionAudio.isChatSoundEnabled.value
+              ? 'bg-[#161a25] text-[#00f0ff] border-[#00f0ff]/45 hover:border-[#00f0ff]'
+              : 'bg-[#161a25] text-[#6c748a] border-white/15 hover:text-[#9ba3b8]',
+          ]"
+          :title="reactionAudio.isChatSoundEnabled.value ? 'Mute Chat Notification Sound' : 'Unmute Chat Notification Sound'"
+          @click="toggleChatSound"
+        >
+          <UiIcon :name="reactionAudio.isChatSoundEnabled.value ? 'bell' : 'bell-off'" :size="12" />
+          <span class="hidden sm:inline">{{ reactionAudio.isChatSoundEnabled.value ? "NOTIF ON" : "MUTED" }}</span>
+        </button>
+
+        <div class="hidden md:flex items-center gap-1.5 text-[10px] font-mono text-[#9ba3b8]">
+          <span class="w-2 h-2 rounded-full bg-[#10b981] animate-pulse"></span>
+          <span>LIVE</span>
+        </div>
       </div>
     </div>
+
+    <!-- Live Stage Mic Bar (WebRTC P2P) -->
+    <LiveStageMicBar :myRole="myRole" :currentClientId="currentClientId" />
+
+    <!-- Drag-and-drop overlay -->
+    <div
+      v-if="isDraggingImage"
+      class="absolute inset-0 z-40 bg-[#090b10]/85 border-2 border-dashed border-[#00f0ff] flex flex-col items-center justify-center gap-2 pointer-events-none"
+    >
+      <UiIcon name="camera" :size="36" class="text-[#00f0ff]" />
+      <span class="font-display font-bold text-sm uppercase tracking-wider text-white">Drop photo to send live (not saved)</span>
+    </div>
+
+    <!-- Quote jump notice toast -->
+    <transition name="fade">
+      <div
+        v-if="quoteJumpNotice"
+        class="mx-3 mt-2 px-3 py-1.5 rounded-lg bg-[#11141d] border border-[#00f0ff]/60 text-[11px] font-mono text-[#00f0ff] text-center shadow-[2px_2px_0px_#000] shrink-0"
+      >
+        {{ quoteJumpNotice }}
+      </div>
+    </transition>
 
     <!-- Message Feed with Reverse Infinite Scroll -->
     <div
@@ -327,7 +686,7 @@ onBeforeUnmount(() => {
       >
         <UiIcon name="message-square" :size="32" class="text-[#6c748a] mb-1" />
         <span class="font-bold text-sm text-white">No activity here yet</span>
-        <span class="text-xs text-[#6c748a]">Be the first to send a chat message or request a track!</span>
+        <span class="text-xs text-[#6c748a]">Be the first to send a chat message, GIF, or request a track!</span>
       </div>
 
       <!-- Message Items Stream -->
@@ -335,8 +694,12 @@ onBeforeUnmount(() => {
         <!-- A. User Chat Message -->
         <div
           v-if="item.category === 'chat'"
-          class="chat-bubble-row flex flex-col gap-1 w-full"
-          :class="[item.clientId === currentClientId ? 'items-end' : 'items-start']"
+          :id="`chat-msg-${item.id}`"
+          class="chat-bubble-row group flex flex-col gap-1 w-full rounded-xl transition-all duration-300"
+          :class="[
+            item.clientId === currentClientId ? 'items-end' : 'items-start',
+            highlightedMessageId === item.id ? 'ring-2 ring-[#00f0ff] bg-[#00f0ff]/10 p-1.5 -m-1.5' : '',
+          ]"
         >
           <div class="flex items-center gap-1.5 text-[10px] font-mono" :class="[item.clientId === currentClientId ? 'flex-row-reverse' : '']">
             <span
@@ -349,25 +712,127 @@ onBeforeUnmount(() => {
 
             <span class="font-bold text-white">{{ item.nickname }}</span>
             <span class="text-[#6c748a]">{{ formatTime(item.createdAt) }}</span>
+
+            <button
+              type="button"
+              class="px-1.5 py-0.5 rounded bg-[#161a25] border border-white/15 text-[#9ba3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/60 flex items-center gap-1 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+              title="Quote / Reply to this message"
+              @click="startQuote(item)"
+            >
+              <UiIcon name="reply" :size="10" />
+              <span class="text-[9px] font-bold uppercase">Quote</span>
+            </button>
           </div>
 
           <div
-            class="chat-bubble max-w-[85%] sm:max-w-[75%] px-3.5 py-2 text-xs sm:text-sm font-medium break-words border shadow-[2px_2px_0px_#000]"
+            class="chat-bubble max-w-[85%] sm:max-w-[75%] px-3.5 py-2 text-xs sm:text-sm font-medium break-words border shadow-[2px_2px_0px_#000] flex flex-col gap-2"
             :class="[
               item.clientId === currentClientId
                 ? 'bg-[#d4ff00] text-[#090b10] border-white rounded-l-xl rounded-tr-xl font-semibold'
                 : 'bg-[#11141d] text-[#f4f6fb] border-white/20 rounded-r-xl rounded-tl-xl',
             ]"
           >
-            {{ item.text }}
+            <!-- Quoted Snippet -->
+            <button
+              v-if="item.metadata?.replyTo"
+              type="button"
+              class="text-left rounded-md px-2.5 py-1.5 border-l-4 transition-opacity hover:opacity-90 cursor-pointer flex flex-col gap-0.5"
+              :class="[
+                item.clientId === currentClientId
+                  ? 'bg-black/15 border-[#090b10] text-[#090b10]'
+                  : 'bg-[#090b10]/90 border-[#00f0ff] text-[#cbd5e1]',
+              ]"
+              title="Jump to quoted message"
+              @click="scrollToQuotedMessage(item.metadata.replyTo.id)"
+            >
+              <div class="flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider">
+                <UiIcon name="reply" :size="10" />
+                <span class="truncate">{{ item.metadata.replyTo.nickname }}</span>
+                <span v-if="item.metadata.replyTo.hasGif" class="px-1 rounded bg-black/25 text-[9px]">GIF</span>
+                <span v-else-if="item.metadata.replyTo.hasImage" class="px-1 rounded bg-black/25 text-[9px]">PHOTO</span>
+                <span v-else-if="item.metadata.replyTo.hasVoice" class="px-1 rounded bg-black/25 text-[9px]">VOICE</span>
+              </div>
+              <span class="text-[11px] line-clamp-2 opacity-90 font-normal">
+                {{ item.metadata.replyTo.text }}
+              </span>
+            </button>
+
+            <!-- GIF Attachment -->
+            <div v-if="item.metadata?.gif?.url" class="flex flex-col gap-1">
+              <a
+                v-if="failedGifMessageIds.has(item.id)"
+                :href="item.metadata.gif.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-xs underline font-mono flex items-center gap-1"
+              >
+                <UiIcon name="image" :size="12" />
+                <span>Open GIF link</span>
+              </a>
+              <img
+                v-else
+                :src="item.metadata.gif.url"
+                :alt="item.metadata.gif.title || 'Shared GIF'"
+                loading="lazy"
+                class="max-h-52 sm:max-h-60 w-auto max-w-full rounded-lg border border-black/25 object-contain bg-black/30 select-none"
+                @error="markGifFailed(item.id)"
+              />
+            </div>
+
+            <!-- Ephemeral Live Photo Attachment (Zero Server Storage) -->
+            <div v-if="item.metadata?.ephemeralImage" class="flex flex-col gap-1">
+              <div
+                v-if="item.metadata.ephemeralImage.dataUrl && !item.metadata.ephemeralImage.expired"
+                class="relative group/photo cursor-zoom-in"
+                @click="lightboxImageSrc = item.metadata.ephemeralImage.dataUrl!"
+              >
+                <img
+                  :src="item.metadata.ephemeralImage.dataUrl"
+                  alt="Live shared photo"
+                  class="max-h-60 w-auto max-w-full rounded-lg border border-black/25 object-contain bg-black/30 select-none"
+                />
+                <span
+                  class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-white/20 text-[9px] font-mono font-bold text-[#d4ff00] uppercase tracking-wider"
+                >
+                  LIVE · NOT SAVED
+                </span>
+              </div>
+              <div
+                v-else
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-mono"
+                :class="
+                  item.clientId === currentClientId
+                    ? 'bg-black/15 border-[#090b10]/25 text-[#090b10]/80'
+                    : 'bg-[#090b10] border-white/15 text-[#9ba3b8]'
+                "
+              >
+                <UiIcon name="camera" :size="12" />
+                <span>Shared a live photo · expired</span>
+              </div>
+            </div>
+
+            <!-- Ephemeral Live Voice Note (Zero Server Storage) -->
+            <VoiceNotePlayer
+              v-if="item.metadata?.ephemeralVoice"
+              :voice="item.metadata.ephemeralVoice"
+              :isOwn="item.clientId === currentClientId"
+            />
+
+            <!-- Message Text -->
+            <span v-if="item.text" class="whitespace-pre-wrap leading-snug">{{ item.text }}</span>
           </div>
         </div>
 
         <!-- B. Activity Log Card -->
         <div
           v-else
-          class="activity-log-card border rounded-lg p-2.5 flex items-start gap-2.5 shadow-[2px_2px_0px_#000] transition-all"
-          :class="[getCategoryColor(item.category).border, getCategoryColor(item.category).bg]"
+          :id="`chat-msg-${item.id}`"
+          class="activity-log-card group border rounded-lg p-2.5 flex items-start gap-2.5 shadow-[2px_2px_0px_#000] transition-all duration-300"
+          :class="[
+            getCategoryColor(item.category).border,
+            getCategoryColor(item.category).bg,
+            highlightedMessageId === item.id ? 'ring-2 ring-[#00f0ff] bg-[#00f0ff]/10' : '',
+          ]"
         >
           <div
             class="shrink-0 w-7 h-7 rounded-md border border-white/15 flex items-center justify-center bg-[#090b10]"
@@ -382,9 +847,21 @@ onBeforeUnmount(() => {
                 class="text-[9px] font-mono font-bold tracking-wider uppercase px-1.5 py-0.5 rounded border border-current"
                 :class="[getCategoryColor(item.category).text]"
               >
-                {{ item.type.toUpperCase().replace('_', ' ') }}
+                {{ item.type.toUpperCase().replace("_", " ") }}
               </span>
-              <span class="text-[10px] font-mono text-[#6c748a] tabular-nums">{{ formatTime(item.createdAt) }}</span>
+
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  class="px-1.5 py-0.5 rounded bg-[#161a25] border border-white/15 text-[#9ba3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/60 flex items-center gap-1 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                  title="Quote this activity"
+                  @click="startQuote(item)"
+                >
+                  <UiIcon name="reply" :size="10" />
+                  <span class="text-[9px] font-mono font-bold uppercase">Quote</span>
+                </button>
+                <span class="text-[10px] font-mono text-[#6c748a] tabular-nums">{{ formatTime(item.createdAt) }}</span>
+              </div>
             </div>
 
             <p class="text-xs sm:text-sm font-semibold text-white leading-snug">
@@ -421,10 +898,18 @@ onBeforeUnmount(() => {
           @click="scrollToBottom(true)"
         >
           <UiIcon name="chevron-down" :size="14" />
-          <span>{{ newUnreadBelow }} New {{ newUnreadBelow === 1 ? 'Message' : 'Messages' }} ↓</span>
+          <span>{{ newUnreadBelow }} New {{ newUnreadBelow === 1 ? "Message" : "Messages" }} ↓</span>
         </button>
       </transition>
     </div>
+
+    <!-- Spacious Floating GIF Picker Overlay -->
+    <GifPickerPanel
+      :open="isGifPickerOpen"
+      :canModerateGifs="canModerateGifs"
+      @select="handleGifSelected"
+      @close="isGifPickerOpen = false"
+    />
 
     <!-- Quick Preset Chips Bar -->
     <div class="quick-chips-bar shrink-0 px-3 py-1.5 bg-[#11141d] border-t border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -439,27 +924,251 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
+    <!-- Active Quote, Media Error & Pending Attachment Preview above Composer -->
+    <div
+      v-if="replyingTo || pendingGif || pendingImage || pendingVoiceNote || looksLikeGifLink || mediaError || isCompressingImage"
+      class="shrink-0 px-3 py-2 bg-[#11141d] border-t border-white/12 flex flex-col gap-1.5"
+    >
+      <div
+        v-if="mediaError"
+        class="px-2.5 py-1.5 rounded-lg bg-[#ff3366]/15 border border-[#ff3366]/60 text-[11px] font-mono text-[#ff3366]"
+      >
+        {{ mediaError }}
+      </div>
+
+      <div
+        v-if="isCompressingImage"
+        class="px-2.5 py-1.5 rounded-lg bg-[#090b10] border border-[#00f0ff]/45 text-[11px] font-mono text-[#00f0ff]"
+      >
+        Compressing photo client-side...
+      </div>
+
+      <!-- Quote Banner -->
+      <div
+        v-if="replyingTo"
+        class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#090b10] border-l-4 border-[#00f0ff] border border-white/15"
+      >
+        <div class="min-w-0 flex flex-col">
+          <span class="text-[10px] font-mono font-bold text-[#00f0ff] uppercase tracking-wider flex items-center gap-1">
+            <UiIcon name="reply" :size="10" />
+            <span>Replying to {{ replyingTo.nickname }}</span>
+          </span>
+          <span class="text-xs text-[#cbd5e1] truncate">
+            {{
+              replyingTo.text ||
+              (replyingTo.metadata?.gif
+                ? "[GIF]"
+                : replyingTo.metadata?.ephemeralImage
+                  ? "[Photo]"
+                  : replyingTo.metadata?.ephemeralVoice
+                    ? "[Voice note]"
+                    : "")
+            }}
+          </span>
+        </div>
+        <button
+          type="button"
+          class="p-1 rounded text-[#9ba3b8] hover:text-white cursor-pointer shrink-0"
+          title="Cancel quote"
+          @click="cancelQuote"
+        >
+          <UiIcon name="x" :size="13" />
+        </button>
+      </div>
+
+      <!-- Pending GIF Preview -->
+      <div
+        v-if="pendingGif"
+        class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#090b10] border border-[#d4ff00]/60"
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          <img
+            :src="pendingGif.previewUrl || pendingGif.url"
+            alt="GIF Preview"
+            class="w-10 h-10 rounded object-cover border border-white/15 shrink-0 bg-black/40"
+          />
+          <div class="min-w-0 flex flex-col">
+            <span class="text-[10px] font-mono font-bold text-[#d4ff00] uppercase">GIF Attached</span>
+            <span class="text-xs text-[#9ba3b8] truncate">{{ pendingGif.title || pendingGif.url }}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="p-1 rounded text-[#9ba3b8] hover:text-white cursor-pointer shrink-0"
+          title="Remove GIF"
+          @click="pendingGif = null"
+        >
+          <UiIcon name="x" :size="13" />
+        </button>
+      </div>
+
+      <!-- Pending Ephemeral Photo Preview -->
+      <div
+        v-else-if="pendingImage"
+        class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#090b10] border border-[#00f0ff]/60"
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          <img
+            :src="pendingImage.dataUrl"
+            alt="Photo Preview"
+            class="w-10 h-10 rounded object-cover border border-white/15 shrink-0 bg-black/40"
+          />
+          <div class="min-w-0 flex flex-col">
+            <span class="text-[10px] font-mono font-bold text-[#00f0ff] uppercase">Live Photo (Not Saved)</span>
+            <span class="text-xs text-[#9ba3b8] truncate">
+              {{ pendingImage.width }}×{{ pendingImage.height }} · {{ Math.max(1, Math.round(pendingImage.sizeBytes / 1024)) }} KB
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="p-1 rounded text-[#9ba3b8] hover:text-white cursor-pointer shrink-0"
+          title="Remove Photo"
+          @click="pendingImage = null"
+        >
+          <UiIcon name="x" :size="13" />
+        </button>
+      </div>
+
+      <!-- Pending Ephemeral Voice Note Preview -->
+      <div
+        v-else-if="pendingVoiceNote"
+        class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#090b10] border border-[#ff3366]/60"
+      >
+        <VoiceNotePlayer
+          :voice="{
+            durationSec: pendingVoiceNote.durationSec,
+            peaks: pendingVoiceNote.peaks,
+            dataUrl: pendingVoiceNote.dataUrl,
+            sizeBytes: pendingVoiceNote.sizeBytes,
+          }"
+        />
+        <button
+          type="button"
+          class="p-1 rounded text-[#9ba3b8] hover:text-white cursor-pointer shrink-0"
+          title="Remove Voice Note"
+          @click="pendingVoiceNote = null"
+        >
+          <UiIcon name="x" :size="13" />
+        </button>
+      </div>
+
+      <!-- Smart URL detect helper when typed manually -->
+      <div
+        v-else-if="looksLikeGifLink"
+        class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-[#090b10] border border-[#00f0ff]/45 text-xs"
+      >
+        <span class="text-[#9ba3b8] truncate">Detected GIF link in message</span>
+        <button
+          type="button"
+          class="px-2 py-0.5 rounded bg-[#00f0ff] text-[#090b10] font-bold text-[11px] uppercase cursor-pointer shrink-0"
+          :disabled="isResolvingLink"
+          @click="resolveAndAttachLink(messageInput.trim())"
+        >
+          {{ isResolvingLink ? "..." : "Attach as GIF" }}
+        </button>
+      </div>
+    </div>
+
     <!-- Bottom Input Controls Bar -->
-    <div class="input-bar shrink-0 p-2.5 sm:p-3 bg-[#11141d] border-t border-white/15 flex items-center gap-2">
+    <div class="input-bar shrink-0 p-2.5 sm:p-3 bg-[#11141d] border-t border-white/15 flex items-center gap-1.5 sm:gap-2">
       <input
-        v-model="messageInput"
-        type="text"
-        maxlength="200"
-        placeholder="Type a message or shoutout to the room... (Enter to send)"
-        class="flex-1 bg-[#090b10] border-2 border-white/20 rounded-lg px-3 py-2 text-xs sm:text-sm text-white placeholder-[#6c748a] focus:outline-none focus:border-[#d4ff00] transition-colors"
-        @keydown="handleKeydown"
+        ref="imageFileInput"
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        class="hidden"
+        @change="handleImageFileSelected"
       />
 
-      <button
-        type="button"
-        class="px-4 py-2 bg-[#d4ff00] hover:bg-white text-[#090b10] font-display font-bold text-xs uppercase tracking-wider rounded-lg border border-white shadow-[2px_2px_0px_#000] flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-        :disabled="!messageInput.trim() || isSending"
-        @click="sendMessage()"
-      >
-        <span>Send</span>
-        <UiIcon name="send" :size="13" />
-      </button>
+      <template v-if="!isRecordingVoice">
+        <button
+          type="button"
+          class="px-2 py-2 rounded-lg border font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-all active:scale-95 shrink-0"
+          :class="
+            isGifPickerOpen || pendingGif
+              ? 'bg-[#00f0ff] text-[#090b10] border-white'
+              : 'bg-[#161a25] text-[#9ba3b8] border-white/20 hover:border-[#00f0ff] hover:text-white'
+          "
+          title="Room GIFs & Paste GIF Link"
+          @click="toggleGifPicker"
+        >
+          <UiIcon name="image" :size="14" />
+          <span class="hidden sm:inline">GIF</span>
+        </button>
+
+        <button
+          type="button"
+          class="p-2 rounded-lg border flex items-center justify-center cursor-pointer transition-all active:scale-95 shrink-0 disabled:opacity-45"
+          :class="
+            pendingImage
+              ? 'bg-[#00f0ff] text-[#090b10] border-white'
+              : 'bg-[#161a25] text-[#9ba3b8] border-white/20 hover:border-[#00f0ff] hover:text-white'
+          "
+          :disabled="isCompressingImage"
+          title="Send ephemeral photo (zero server storage)"
+          @click="triggerImagePicker"
+        >
+          <UiIcon name="camera" :size="15" />
+        </button>
+      </template>
+
+      <VoiceNoteRecorder
+        @recorded="handleVoiceRecorded"
+        @recordingChange="isRecordingVoice = $event"
+        @error="showMediaError"
+      />
+
+      <template v-if="!isRecordingVoice">
+        <input
+          ref="messageInputEl"
+          v-model="messageInput"
+          type="text"
+          maxlength="200"
+          :placeholder="
+            pendingGif || pendingImage || pendingVoiceNote
+              ? 'Add a caption (optional)...'
+              : 'Message, paste photo, or GIF link...'
+          "
+          class="flex-1 min-w-0 bg-[#090b10] border-2 border-white/20 rounded-lg px-3 py-2 text-xs sm:text-sm text-white placeholder-[#6c748a] focus:outline-none focus:border-[#d4ff00] transition-colors"
+          @keydown="handleKeydown"
+          @paste="handleComposerPaste"
+        />
+
+        <button
+          type="button"
+          class="px-3 sm:px-4 py-2 bg-[#d4ff00] hover:bg-white text-[#090b10] font-display font-bold text-xs uppercase tracking-wider rounded-lg border border-white shadow-[2px_2px_0px_#000] flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all shrink-0"
+          :disabled="!canSend"
+          @click="sendMessage()"
+        >
+          <span class="hidden sm:inline">Send</span>
+          <UiIcon name="send" :size="13" />
+        </button>
+      </template>
     </div>
+
+    <!-- Ephemeral Photo Lightbox Modal -->
+    <transition name="fade">
+      <div
+        v-if="lightboxImageSrc"
+        class="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 cursor-zoom-out"
+        @click="lightboxImageSrc = null"
+      >
+        <button
+          type="button"
+          class="absolute top-4 right-4 p-2 rounded-lg bg-[#11141d] border border-white/25 text-white hover:border-[#00f0ff] cursor-pointer"
+          title="Close preview"
+          @click.stop="lightboxImageSrc = null"
+        >
+          <UiIcon name="x" :size="18" />
+        </button>
+        <img
+          :src="lightboxImageSrc"
+          alt="Full preview"
+          class="max-w-full max-h-[90vh] object-contain rounded-lg border border-white/20 shadow-2xl"
+          @click.stop
+        />
+      </div>
+    </transition>
   </div>
 </template>
 

@@ -14,12 +14,14 @@ const props = withDefaults(
     allowSound?: boolean;
     compact?: boolean;
     currentClientId?: string;
+    isChatOpen?: boolean;
   }>(),
   {
     positionClass: "bottom-24 sm:bottom-28 right-4 sm:right-6",
     allowSound: true,
     compact: false,
     currentClientId: "",
+    isChatOpen: false,
   }
 );
 
@@ -36,6 +38,8 @@ export interface ChatToast {
   text: string;
   category: "chat" | "song" | "game" | "system";
   type?: string;
+  gifPreviewUrl?: string;
+  quoteAuthor?: string;
 }
 
 const chatToasts = ref<ChatToast[]>([]);
@@ -482,6 +486,17 @@ function spawnChatToast(msg: ChatMessage) {
   const myId = props.currentClientId || (typeof localStorage !== "undefined" ? localStorage.getItem("jukebox_client_id") : "") || "";
   if (myId && msg.clientId === myId) return;
 
+  const isDocHidden = typeof document !== "undefined" && document.hidden;
+  if (props.allowSound && (!props.isChatOpen || isDocHidden)) {
+    const myNick = typeof localStorage !== "undefined" ? (localStorage.getItem("jukebox_nickname") || "").trim().toLowerCase() : "";
+    const replyNick = (msg.metadata?.replyTo?.nickname || "").trim().toLowerCase();
+    const isReplyToMe = Boolean(myNick && replyNick && myNick === replyNick);
+    reactionSoundEngine.playChatNotif(isReplyToMe);
+  }
+
+  // Avoid covering the chat UI with redundant floating toasts when user is already viewing Chat
+  if (props.isChatOpen && !isDocHidden) return;
+
   const toast: ChatToast = {
     id: String(msg.id || Math.random().toString(36).slice(2, 9)),
     clientId: msg.clientId,
@@ -490,6 +505,8 @@ function spawnChatToast(msg: ChatMessage) {
     text: msg.text,
     category: "chat",
     type: msg.type,
+    gifPreviewUrl: msg.metadata?.gif?.previewUrl || msg.metadata?.gif?.url,
+    quoteAuthor: msg.metadata?.replyTo?.nickname,
   };
 
   chatToasts.value.push(toast);
@@ -510,7 +527,15 @@ function handleToastClick(toast: ChatToast) {
   }
 }
 
+function handleFirstGesture() {
+  reactionSoundEngine.prime();
+}
+
 onMounted(() => {
+  if (typeof window !== "undefined") {
+    window.addEventListener("pointerdown", handleFirstGesture, { once: true, passive: true });
+    window.addEventListener("keydown", handleFirstGesture, { once: true, passive: true });
+  }
   // Decay progress timer loop per active emoji combo
   decayInterval = setInterval(() => {
     const now = Date.now();
@@ -551,6 +576,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("pointerdown", handleFirstGesture);
+    window.removeEventListener("keydown", handleFirstGesture);
+  }
   if (unsubscribeReaction) unsubscribeReaction();
   if (unsubscribeShoutout) unsubscribeShoutout();
   if (unsubscribeChat) unsubscribeChat();
@@ -838,9 +867,32 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Toast Body -->
-            <p class="text-xs sm:text-[13px] text-[#f4f6fb] font-medium leading-snug line-clamp-2 break-words">
-              {{ toast.text }}
-            </p>
+            <div v-if="toast.quoteAuthor" class="text-[10px] font-mono text-[#00f0ff] truncate flex items-center gap-1">
+              <span>↩ Replying to {{ toast.quoteAuthor }}</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <img
+                v-if="toast.gifPreviewUrl"
+                :src="toast.gifPreviewUrl"
+                alt="GIF"
+                class="w-10 h-10 rounded object-cover border border-white/20 shrink-0 bg-black/40"
+              />
+              <div class="min-w-0 flex-1 flex flex-col gap-0.5">
+                <span
+                  v-if="toast.gifPreviewUrl"
+                  class="inline-block w-fit px-1 py-0.5 rounded bg-[#d4ff00] text-[#090b10] font-mono font-bold text-[9px] leading-none"
+                >
+                  GIF
+                </span>
+                <p v-if="toast.text" class="text-xs sm:text-[13px] text-[#f4f6fb] font-medium leading-snug line-clamp-2 break-words">
+                  {{ toast.text }}
+                </p>
+                <p v-else-if="toast.gifPreviewUrl" class="text-xs text-[#9ba3b8] font-mono">
+                  Sent a GIF
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </transition-group>

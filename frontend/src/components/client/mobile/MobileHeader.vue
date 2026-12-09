@@ -3,6 +3,9 @@ import { ref } from "vue";
 import type { MemberRole } from "../../../shared/types.ts";
 import UiIcon from "../../UiIcon.vue";
 import { jukeboxClient } from "../../../shared/ws.ts";
+import { useAppUpdater } from "../../../shared/useAppUpdater.ts";
+
+const { appVersion, hasUnreadChangelog, openChangelog } = useAppUpdater();
 
 const props = defineProps<{
   status: string;
@@ -45,10 +48,22 @@ function saveNickname() {
       </div>
 
       <div class="flex flex-col min-w-0 justify-center">
-        <div class="flex items-center gap-1 min-w-0">
+        <div class="flex items-center gap-1.5 min-w-0">
           <span class="font-display text-xs font-bold tracking-wide text-white uppercase truncate">
-            JUKEBOX <span class="text-[#d4ff00]">V2</span>
+            JUKEBOX
           </span>
+          <button
+            type="button"
+            class="relative px-1.5 py-0.2 rounded bg-[#d4ff00] text-[#090b10] font-mono font-extrabold text-[9px] shrink-0 cursor-pointer"
+            title="View Changelog & What's New"
+            @click="openChangelog"
+          >
+            <span>v{{ appVersion }}</span>
+            <span
+              v-if="hasUnreadChangelog"
+              class="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[#00f0ff]"
+            ></span>
+          </button>
           <span
             class="w-1.5 h-1.5 rounded-full shrink-0"
             :class="status === 'connected' ? 'bg-[#10b981] shadow-[0_0_6px_#10b981] animate-pulse' : 'bg-[#ffb800]'"

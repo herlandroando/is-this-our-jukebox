@@ -1,5 +1,6 @@
-import { ref } from "vue";
-import type { SearchResult } from "./types.ts";
+import { computed, ref } from "vue";
+import type { FavoriteTrack, RoomFavoriteTrack, SearchResult } from "./types.ts";
+import { jukeboxClient } from "./ws.ts";
 
 const FAVORITES_KEY = "jukebox_favorites";
 const RECENTS_KEY = "jukebox_user_recents";
@@ -26,9 +27,61 @@ function saveStoredList(key: string, list: SearchResult[]) {
 const favorites = ref<SearchResult[]>(loadStoredList(FAVORITES_KEY));
 const userRecents = ref<SearchResult[]>(loadStoredList(RECENTS_KEY));
 
+// Wire WebSocket sync once at module scope
+let listenersBound = false;
+function ensureSyncListeners() {
+  if (listenersBound) return;
+  listenersBound = true;
+
+  jukeboxClient.onWelcome(() => {
+    jukeboxClient.syncFavorites(favorites.value);
+  });
+
+  jukeboxClient.onFavoritesSynced((personal?: FavoriteTrack[]) => {
+    if (!Array.isArray(personal) || personal.length === 0) return;
+    const existingIds = new Set(favorites.value.map((t) => t.id));
+    let changed = false;
+    const merged = [...favorites.value];
+    for (const srv of personal) {
+      if (!srv?.id || existingIds.has(srv.id)) continue;
+      existingIds.add(srv.id);
+      merged.push({
+        id: srv.id,
+        provider: srv.provider,
+        permalink: srv.permalink,
+        title: srv.title,
+        artist: srv.artist,
+        thumbnail: srv.thumbnail || "",
+        duration: srv.duration || 0,
+      });
+      changed = true;
+    }
+    if (changed) {
+      favorites.value = merged;
+      saveStoredList(FAVORITES_KEY, merged);
+    }
+  });
+}
+
+ensureSyncListeners();
+
 export function useFavorites() {
+  const roomFavorites = computed<RoomFavoriteTrack[]>(() => jukeboxClient.roomFavorites.value);
+
+  const roomStarMap = computed(() => {
+    const map = new Map<string, number>();
+    for (const item of roomFavorites.value) {
+      map.set(item.id, item.starCount);
+    }
+    return map;
+  });
+
   function isFavorite(trackId: string): boolean {
     return favorites.value.some((t) => t.id === trackId);
+  }
+
+  function getRoomStarCount(trackId: string): number {
+    return roomStarMap.value.get(trackId) ?? 0;
   }
 
   function toggleFavorite(track: SearchResult): boolean {
@@ -36,6 +89,7 @@ export function useFavorites() {
     if (idx !== -1) {
       favorites.value.splice(idx, 1);
       saveStoredList(FAVORITES_KEY, favorites.value);
+      jukeboxClient.toggleServerFavorite(track, false);
       return false;
     } else {
       // Clean clone without ephemeral fields
@@ -50,6 +104,7 @@ export function useFavorites() {
       };
       favorites.value.unshift(cleanTrack);
       saveStoredList(FAVORITES_KEY, favorites.value);
+      jukeboxClient.toggleServerFavorite(cleanTrack, true);
       return true;
     }
   }
@@ -75,7 +130,9 @@ export function useFavorites() {
   return {
     favorites,
     userRecents,
+    roomFavorites,
     isFavorite,
+    getRoomStarCount,
     toggleFavorite,
     recordUserRecent,
   };

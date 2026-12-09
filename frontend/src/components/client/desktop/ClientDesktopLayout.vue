@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onBeforeUnmount } from "vue";
-import type { MemberRole, QueueTrack, TriviaGameState } from "../../../shared/types.ts";
+import type { MemberRole, QueueTrack, TriviaGameState, VibeCheckState } from "../../../shared/types.ts";
 import type { HeadphoneSyncStatus } from "../../../shared/useHeadphoneAudio.ts";
 import DesktopHeader from "./DesktopHeader.vue";
 import DesktopQueueSection from "./DesktopQueueSection.vue";
-import CatalogView from "../../CatalogView.vue";
+import CatalogView, { type CatalogLibrarySection } from "../../CatalogView.vue";
 import LyricsView from "../../LyricsView.vue";
 import UiIcon from "../../UiIcon.vue";
 import ReactionDock from "../../ReactionDock.vue";
@@ -22,7 +22,10 @@ const props = defineProps<{
   activeTab: "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat";
   status: string;
   myRole: MemberRole;
+  isHost?: boolean;
   isDjOrHost: boolean;
+  vibeCheck?: VibeCheckState | null;
+  hasVibeCheckVoted?: boolean;
   nickname: string;
   activeListeners: number;
   headphoneCount: number;
@@ -44,6 +47,7 @@ const props = defineProps<{
   queue: QueueTrack[];
   currentClientId: string;
   prefillSearchQuery: string;
+  prefillCatalogSection?: CatalogLibrarySection;
   triviaState?: TriviaGameState | null;
   showOsuMode?: boolean;
 }>();
@@ -57,6 +61,7 @@ const emit = defineEmits<{
   (e: "lockedSeekClick"): void;
   (e: "togglePlay"): void;
   (e: "skip"): void;
+  (e: "toggleVibeCheck"): void;
   (e: "toggleKaraoke"): void;
   (e: "setKaraokeLevel", level: number): void;
   (e: "updateVolume", val: number): void;
@@ -65,7 +70,7 @@ const emit = defineEmits<{
   (e: "toggleMute"): void;
   (e: "setPersonalVolume", vol: number): void;
   (e: "toggleNormalization"): void;
-  (e: "openCatalog", query?: string): void;
+  (e: "openCatalog", query?: string, section?: CatalogLibrarySection): void;
   (e: "upvote", queueId: string): void;
   (e: "removeVote", queueId: string): void;
   (e: "removeTrack", queueId: string): void;
@@ -211,7 +216,12 @@ onBeforeUnmount(() => {
           class="shrink-0"
           :track="nowPlaying"
           :isPlaying="isPlaying"
+          :isHost="isHost"
           :isDjOrHost="isDjOrHost"
+          :userRole="myRole"
+          :currentClientId="currentClientId"
+          :vibeCheck="vibeCheck"
+          :hasVibeCheckVoted="hasVibeCheckVoted"
           :karaokeEnabled="karaokeEnabled"
           :karaokeLevel="karaokeLevel"
           :volume="volume"
@@ -231,6 +241,7 @@ onBeforeUnmount(() => {
           @lockedSeekClick="emit('lockedSeekClick')"
           @togglePlay="emit('togglePlay')"
           @skip="emit('skip')"
+          @toggleVibeCheck="emit('toggleVibeCheck')"
           @toggleKaraoke="handleToggleKaraoke"
           @setKaraokeLevel="emit('setKaraokeLevel', $event)"
           @updateVolume="emit('updateVolume', $event)"
@@ -377,11 +388,13 @@ onBeforeUnmount(() => {
               <DesktopQueueSection
                 class="flex-1 min-h-0 overflow-y-auto pr-1"
                 :queue="queue"
+                :nickname="nickname"
                 :activeListeners="activeListeners"
                 :headphoneCount="headphoneCount"
                 :myRole="myRole"
                 :currentClientId="currentClientId"
-                @openCatalog="emit('openCatalog', $event); selectChannel('catalog')"
+                @openCatalog="emit('openCatalog', $event, 'discover'); selectChannel('catalog')"
+                @openCatalogSection="emit('openCatalog', '', $event); selectChannel('catalog')"
                 @upvote="handleUpvote"
                 @removeVote="emit('removeVote', $event)"
                 @removeTrack="emit('removeTrack', $event)"
@@ -396,8 +409,8 @@ onBeforeUnmount(() => {
           <!-- 2. CATALOG -->
           <PersonaOverlayPanel
             v-else-if="activeOverlay === 'catalog'"
-            title="CATALOG // SEARCH MUSIC"
-            subtitle="YOUTUBE & SOUNDCLOUD"
+            title="CATALOG // SEARCH & LIBRARY"
+            subtitle="SEARCH, OFFICE PLAYLISTS, FAVORITES & RECENTS"
             icon="sparkles"
             color="cyan"
             class="h-full min-h-0"
@@ -408,6 +421,7 @@ onBeforeUnmount(() => {
               :nickname="nickname"
               :nowPlaying="nowPlaying"
               :initialQuery="prefillSearchQuery"
+              :initialSection="prefillCatalogSection"
               @requestTrack="handleTrackRequested"
             />
           </PersonaOverlayPanel>
@@ -428,7 +442,7 @@ onBeforeUnmount(() => {
               :currentTime="currentTime"
               :duration="duration"
               :isPlaying="isPlaying"
-              :canSeek="isDjOrHost"
+              :canSeek="Boolean(isHost)"
               :karaokeEnabled="karaokeEnabled"
               :karaokeLevel="karaokeLevel"
               @seek="emit('seek', $event)"
@@ -484,6 +498,7 @@ onBeforeUnmount(() => {
     <ReactionOverlay
       positionClass="bottom-8 right-8"
       :currentClientId="currentClientId"
+      :isChatOpen="activeOverlay === 'chat'"
       @openChat="selectChannel('chat')"
     />
   </div>

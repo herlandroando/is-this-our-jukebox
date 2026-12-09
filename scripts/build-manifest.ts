@@ -1,5 +1,5 @@
 import { Glob } from "bun";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -7,6 +7,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "frontend", "dist");
 const OUT = join(ROOT, "backend", "src", "embedded.ts");
 const OUT_DIR = dirname(OUT);
+const PKG_PATH = join(ROOT, "package.json");
+const CHANGELOG_PATH = join(ROOT, "changelog.json");
+const DIST_VERSION_PATH = join(DIST, "version.json");
 
 const toImportName = (webPath: string): string =>
   "_a_" + webPath.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "_a_root";
@@ -59,7 +62,23 @@ async function listFiles(dir: string): Promise<string[]> {
   }
 }
 
+async function readJsonSafe<T>(filePath: string, fallback: T): Promise<T> {
+  try {
+    const raw = await readFile(filePath, "utf8");
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 async function main() {
+  const pkg = await readJsonSafe<{ version?: string }>(PKG_PATH, {});
+  const distVersion = await readJsonSafe<{ version?: string; buildId?: string }>(DIST_VERSION_PATH, {});
+  const changelogEntries = await readJsonSafe<unknown[]>(CHANGELOG_PATH, []);
+
+  const appVersion = (distVersion.version || pkg.version || "2.1.0").trim();
+  const buildId = (distVersion.buildId || "dev").trim();
+
   const files = await listFiles(DIST);
   files.sort();
   if (files.length === 0) {
@@ -99,6 +118,10 @@ async function main() {
     lines.push(...imports);
   }
   lines.push("");
+  lines.push(`export const APP_VERSION = ${JSON.stringify(appVersion)};`);
+  lines.push(`export const BUILD_ID = ${JSON.stringify(buildId)};`);
+  lines.push(`export const CHANGELOG_ENTRIES = ${JSON.stringify(changelogEntries, null, 2)};`);
+  lines.push("");
   lines.push("export interface EmbeddedAssetMeta {");
   lines.push("  webPath: string;");
   lines.push("  contentType: string;");
@@ -114,7 +137,7 @@ async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   await writeFile(OUT, lines.join("\n"), "utf8");
 
-  console.log(`[manifest] wrote ${entries.length} embedded assets -> ${relative(ROOT, OUT)}`);
+  console.log(`[manifest] wrote ${entries.length} embedded assets (v${appVersion}, buildId=${buildId}) -> ${relative(ROOT, OUT)}`);
   for (const rel of files) console.log(`  ${webPathOf(rel)}`);
 }
 

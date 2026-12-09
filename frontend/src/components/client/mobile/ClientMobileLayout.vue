@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
-import type { MemberRole, QueueTrack, TriviaGameState } from "../../../shared/types.ts";
+import type { MemberRole, QueueTrack, TriviaGameState, VibeCheckState } from "../../../shared/types.ts";
 import type { HeadphoneSyncStatus } from "../../../shared/useHeadphoneAudio.ts";
 import MobileHeader from "./MobileHeader.vue";
 import MobileDjDeck from "./MobileDjDeck.vue";
 import MobileQueueSection from "./MobileQueueSection.vue";
-import CatalogView from "../../CatalogView.vue";
+import CatalogView, { type CatalogLibrarySection } from "../../CatalogView.vue";
 import LyricsView from "../../LyricsView.vue";
 import ReactionDock from "../../ReactionDock.vue";
 import ReactionOverlay from "../../ReactionOverlay.vue";
@@ -21,7 +21,10 @@ const props = defineProps<{
   activeTab: "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat";
   status: string;
   myRole: MemberRole;
+  isHost?: boolean;
   isDjOrHost: boolean;
+  vibeCheck?: VibeCheckState | null;
+  hasVibeCheckVoted?: boolean;
   nickname: string;
   activeListeners: number;
   headphoneCount: number;
@@ -43,6 +46,7 @@ const props = defineProps<{
   queue: QueueTrack[];
   currentClientId: string;
   prefillSearchQuery: string;
+  prefillCatalogSection?: CatalogLibrarySection;
   triviaState?: TriviaGameState | null;
   showOsuMode?: boolean;
 }>();
@@ -56,6 +60,7 @@ const emit = defineEmits<{
   (e: "lockedSeekClick"): void;
   (e: "togglePlay"): void;
   (e: "skip"): void;
+  (e: "toggleVibeCheck"): void;
   (e: "toggleKaraoke"): void;
   (e: "setKaraokeLevel", level: number): void;
   (e: "updateVolume", val: number): void;
@@ -64,7 +69,7 @@ const emit = defineEmits<{
   (e: "toggleMute"): void;
   (e: "setPersonalVolume", vol: number): void;
   (e: "toggleNormalization"): void;
-  (e: "openCatalog", query?: string): void;
+  (e: "openCatalog", query?: string, section?: CatalogLibrarySection): void;
   (e: "upvote", queueId: string): void;
   (e: "removeVote", queueId: string): void;
   (e: "removeTrack", queueId: string): void;
@@ -157,6 +162,14 @@ const progressPercent = computed(() => {
   if (!props.duration || props.duration <= 0) return 0;
   return Math.min(100, Math.max(0, (props.currentTime / props.duration) * 100));
 });
+
+const canDirectSkip = computed(() => {
+  if (props.isHost) return true;
+  if (props.myRole !== "dj" || !props.nowPlaying) return false;
+  const ownerId = props.nowPlaying.requestedByClientId || props.nowPlaying.voters?.[0]?.clientId;
+  const isAuto = ownerId === "auto-dj" || props.nowPlaying.requestedBy === "Auto-DJ 🎧";
+  return isAuto || (Boolean(ownerId) && ownerId === props.currentClientId);
+});
 </script>
 
 <template>
@@ -222,6 +235,23 @@ const progressPercent = computed(() => {
           </span>
         </div>
 
+        <!-- 1-Tap Anonymous Vibe Check Button -->
+        <button
+          v-if="nowPlaying && myRole !== 'listener'"
+          type="button"
+          class="h-8 px-2 rounded-lg border font-mono font-bold text-[10px] uppercase flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
+          :class="
+            hasVibeCheckVoted
+              ? 'bg-[#00f0ff] text-[#090b10] border-white'
+              : 'bg-[#161a25] text-[#00f0ff] border-[#00f0ff]/40'
+          "
+          title="Vibe Check Anonim (vote ganti lagu)"
+          @click="emit('toggleVibeCheck')"
+        >
+          <UiIcon name="zap" :size="11" />
+          <span>{{ vibeCheck?.voteCount ?? 0 }}/{{ vibeCheck?.requiredVotes ?? 2 }}</span>
+        </button>
+
         <!-- 1-Tap Headphone Tune-In Button -->
         <button
           type="button"
@@ -262,11 +292,13 @@ const progressPercent = computed(() => {
       <div v-if="currentTab === 'queue'" class="flex flex-col gap-3">
         <MobileQueueSection
           :queue="queue"
+          :nickname="nickname"
           :activeListeners="activeListeners"
           :headphoneCount="headphoneCount"
           :myRole="myRole"
           :currentClientId="currentClientId"
-          @openCatalog="emit('openCatalog', $event); selectMobileTab('catalog')"
+          @openCatalog="emit('openCatalog', $event, 'discover'); selectMobileTab('catalog')"
+          @openCatalogSection="emit('openCatalog', '', $event); selectMobileTab('catalog')"
           @upvote="handleUpvote"
           @removeVote="emit('removeVote', $event)"
           @removeTrack="emit('removeTrack', $event)"
@@ -279,6 +311,7 @@ const progressPercent = computed(() => {
           :nickname="nickname"
           :nowPlaying="nowPlaying"
           :initialQuery="prefillSearchQuery"
+          :initialSection="prefillCatalogSection"
           @requestTrack="handleTrackRequested"
         />
       </div>
@@ -296,7 +329,12 @@ const progressPercent = computed(() => {
         <PersonaNowPlayingGauge
           :track="nowPlaying"
           :isPlaying="isPlaying"
+          :isHost="isHost"
           :isDjOrHost="isDjOrHost"
+          :userRole="myRole"
+          :currentClientId="currentClientId"
+          :vibeCheck="vibeCheck"
+          :hasVibeCheckVoted="hasVibeCheckVoted"
           :karaokeEnabled="karaokeEnabled"
           :karaokeLevel="karaokeLevel"
           :volume="volume"
@@ -316,6 +354,7 @@ const progressPercent = computed(() => {
           @lockedSeekClick="emit('lockedSeekClick')"
           @togglePlay="emit('togglePlay')"
           @skip="emit('skip')"
+          @toggleVibeCheck="emit('toggleVibeCheck')"
           @toggleKaraoke="handleToggleKaraoke"
           @setKaraokeLevel="emit('setKaraokeLevel', $event)"
           @updateVolume="emit('updateVolume', $event)"
@@ -332,6 +371,9 @@ const progressPercent = computed(() => {
           :karaokeEnabled="karaokeEnabled"
           :karaokeLevel="karaokeLevel"
           :volume="volume"
+          :canDirectSkip="canDirectSkip"
+          :vibeCheck="vibeCheck"
+          :hasVibeCheckVoted="hasVibeCheckVoted"
           @togglePlay="emit('togglePlay')"
           @skip="emit('skip')"
           @toggleKaraoke="handleToggleKaraoke"
@@ -350,7 +392,7 @@ const progressPercent = computed(() => {
           :currentTime="currentTime"
           :duration="duration"
           :isPlaying="isPlaying"
-          :canSeek="isDjOrHost"
+          :canSeek="Boolean(isHost)"
           :karaokeEnabled="karaokeEnabled"
           :karaokeLevel="karaokeLevel"
           @seek="emit('seek', $event)"
@@ -478,6 +520,7 @@ const progressPercent = computed(() => {
       positionClass="bottom-[4.75rem] right-2"
       :compact="true"
       :currentClientId="currentClientId"
+      :isChatOpen="currentTab === 'chat'"
       @openChat="selectMobileTab('chat')"
     />
   </div>

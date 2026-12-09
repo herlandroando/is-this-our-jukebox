@@ -25,6 +25,7 @@ import { useJukeChanMood } from "../shared/useJukeChanMood.ts";
 import { setPlaybackSync } from "../shared/jukechan/beatDriver.ts";
 import { useIsDesktop } from "../shared/useResponsive.ts";
 import type { TriviaGameSettings } from "../shared/types.ts";
+import type { CatalogLibrarySection } from "../components/CatalogView.vue";
 
 export type ClientTab = "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat";
 const activeTab = ref<ClientTab>("queue");
@@ -41,6 +42,7 @@ const isBeatSprinterModalOpen = ref(false);
 const isGameHubOpen = ref(false);
 const isMemberDrawerOpen = ref(false);
 const prefillSearchQuery = ref("");
+const prefillCatalogSection = ref<CatalogLibrarySection>("discover");
 
 const triviaState = computed(() => jukeboxClient.triviaState.value);
 const lbState = computed(() => jukeboxClient.lyricBombState.value);
@@ -151,10 +153,16 @@ const karaokeEnabled = computed(() => state.value?.karaokeEnabled ?? false);
 const karaokeLevel = computed(() => state.value?.karaokeLevel ?? 90);
 const status = computed(() => jukeboxClient.status.value);
 const currentClientId = computed(() => jukeboxClient.clientId.value);
-const myRole = computed(() => jukeboxClient.myRole.value);
-const isDjOrHost = computed(
-  () => myRole.value === "dj" || myRole.value === "host" || jukeboxClient.isAdmin.value
+  const myRole = computed(() => jukeboxClient.myRole.value);
+const isHost = computed(
+  () => myRole.value === "host" || jukeboxClient.isAdmin.value
 );
+const isDjOrHost = computed(
+  () => myRole.value === "dj" || isHost.value
+);
+const vibeCheck = computed(() => state.value?.vibeCheck ?? null);
+const hasVibeCheckVoted = computed(() => jukeboxClient.hasVibeCheckVoted.value);
+const guardrails = computed(() => state.value?.guardrails ?? null);
 const volume = computed(() => state.value?.volume ?? 80);
 const allowRemoteAudio = computed(() => state.value?.allowRemoteAudio ?? true);
 
@@ -197,6 +205,7 @@ const {
   detectMood,
   onMemberJoined,
   onTrackSkipped,
+  onVibeCheckSkipped,
   onTrackUpvoted,
   onKaraokeToggled,
   startIdleLoop,
@@ -277,11 +286,16 @@ function handleGlobalKeydown(e: KeyboardEvent) {
 
 let unregisterSearch: (() => void) | null = null;
 let unsubscribeChatNotice: (() => void) | null = null;
+let unsubscribeVibeCheck: (() => void) | null = null;
 
 onMounted(() => {
   startIdleLoop();
   jukeboxClient.connect();
   window.addEventListener("keydown", handleGlobalKeydown);
+
+  unsubscribeVibeCheck = jukeboxClient.onVibeCheckSkipped(() => {
+    onVibeCheckSkipped();
+  });
 
   unsubscribeChatNotice = jukeboxClient.onChat((msg) => {
     if (msg.category === "chat" && activeTab.value !== "chat") {
@@ -313,6 +327,10 @@ onBeforeUnmount(() => {
     unsubscribeChatNotice();
     unsubscribeChatNotice = null;
   }
+  if (unsubscribeVibeCheck) {
+    unsubscribeVibeCheck();
+    unsubscribeVibeCheck = null;
+  }
   if (unregisterSearch) {
     unregisterSearch();
     unregisterSearch = null;
@@ -325,8 +343,9 @@ function onUpdateNickname(name: string) {
   jukeboxClient.addToast(`Nickname set to "${name}"`, "success");
 }
 
-function openCatalog(searchQuery: string = "") {
+function openCatalog(searchQuery: string = "", section: CatalogLibrarySection = "discover") {
   prefillSearchQuery.value = searchQuery;
+  prefillCatalogSection.value = section;
   activeTab.value = "catalog";
 }
 
@@ -353,8 +372,22 @@ function togglePlay() {
 }
 
 function skip() {
-  onTrackSkipped();
+  const track = nowPlaying.value;
+  const ownerId = track?.requestedByClientId || track?.voters?.[0]?.clientId;
+  const isOwnOrAuto =
+    isHost.value ||
+    (Boolean(track) &&
+      (ownerId === "auto-dj" ||
+        track?.requestedBy === "Auto-DJ 🎧" ||
+        (Boolean(ownerId) && ownerId === currentClientId.value)));
+  if (isOwnOrAuto) {
+    onTrackSkipped();
+  }
   jukeboxClient.send({ type: "skip" });
+}
+
+function toggleVibeCheck() {
+  jukeboxClient.toggleVibeCheck();
 }
 
 function toggleKaraoke() {
@@ -375,8 +408,7 @@ function setKaraokeLevel(level: number) {
 }
 
 function onLockedSeekBarClick() {
-  jukeboxClient.addToast("Unlock DJ role with passcode to scrub audio!", "info");
-  isPasscodeModalOpen.value = true;
+  jukeboxClient.addToast("Seek timeline khusus diatur oleh Host speaker ya~ 🎧", "info");
 }
 
 function updateVolume(val: number) {
@@ -398,7 +430,10 @@ function onClaimRole(passcode: string) {
         :activeTab="activeTab"
         :status="status"
         :myRole="myRole"
+        :isHost="isHost"
         :isDjOrHost="isDjOrHost"
+        :vibeCheck="vibeCheck"
+        :hasVibeCheckVoted="hasVibeCheckVoted"
         :nickname="nickname"
         :activeListeners="activeListeners"
         :headphoneCount="headphoneCount"
@@ -420,6 +455,7 @@ function onClaimRole(passcode: string) {
         :queue="queue"
         :currentClientId="currentClientId"
         :prefillSearchQuery="prefillSearchQuery"
+        :prefillCatalogSection="prefillCatalogSection"
         :triviaState="triviaState"
         :showOsuMode="SHOW_OSU_MODE"
         @selectTab="activeTab = $event"
@@ -430,6 +466,7 @@ function onClaimRole(passcode: string) {
         @lockedSeekClick="onLockedSeekBarClick"
         @togglePlay="togglePlay"
         @skip="skip"
+        @toggleVibeCheck="toggleVibeCheck"
         @toggleKaraoke="toggleKaraoke"
         @setKaraokeLevel="setKaraokeLevel"
         @updateVolume="updateVolume"
@@ -458,7 +495,10 @@ function onClaimRole(passcode: string) {
         :activeTab="activeTab"
         :status="status"
         :myRole="myRole"
+        :isHost="isHost"
         :isDjOrHost="isDjOrHost"
+        :vibeCheck="vibeCheck"
+        :hasVibeCheckVoted="hasVibeCheckVoted"
         :nickname="nickname"
         :activeListeners="activeListeners"
         :headphoneCount="headphoneCount"
@@ -480,6 +520,7 @@ function onClaimRole(passcode: string) {
         :queue="queue"
         :currentClientId="currentClientId"
         :prefillSearchQuery="prefillSearchQuery"
+        :prefillCatalogSection="prefillCatalogSection"
         :triviaState="triviaState"
         :showOsuMode="SHOW_OSU_MODE"
         @selectTab="activeTab = $event"
@@ -490,6 +531,7 @@ function onClaimRole(passcode: string) {
         @lockedSeekClick="onLockedSeekBarClick"
         @togglePlay="togglePlay"
         @skip="skip"
+        @toggleVibeCheck="toggleVibeCheck"
         @toggleKaraoke="toggleKaraoke"
         @setKaraokeLevel="setKaraokeLevel"
         @updateVolume="updateVolume"
@@ -623,6 +665,7 @@ function onClaimRole(passcode: string) {
       :members="members"
       :currentClientId="currentClientId"
       :isAdmin="false"
+      :guardrails="guardrails"
       @close="isMemberDrawerOpen = false"
     />
   </div>

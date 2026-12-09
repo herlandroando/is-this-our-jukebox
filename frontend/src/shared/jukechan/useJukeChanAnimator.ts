@@ -3,13 +3,63 @@ import {
   createDefaultParams,
   EMOTION_PRESETS,
   MOOD_BASELINES,
+  type ArmPoseKey,
+  type AwarenessState,
+  type EmotionKey,
+  type EyeSpecial,
+  type MouthShape,
   type RigParams,
 } from "./params.ts";
 import { DampedSpring, HairSpringChain } from "./spring.ts";
 import { sampleBeatDriver } from "./beatDriver.ts";
 import { GESTURE_SPECS } from "./gestures.ts";
 import { speechMouthLevel } from "./useTypewriter.ts";
-import { rigImpulseEvent, useJukeChanMood } from "../useJukeChanMood.ts";
+import {
+  rigImpulseEvent,
+  useJukeChanMood,
+  type MoodKey,
+} from "../useJukeChanMood.ts";
+
+export interface Live2DFrameState {
+  nowMs: number;
+  headYaw: number;
+  headPitch: number;
+  headRoll: number;
+  bodySway: number;
+  breath: number;
+  bounce: number;
+  eyeOpenL: number;
+  eyeOpenR: number;
+  eyeSmile: number;
+  gazeX: number;
+  gazeY: number;
+  pupilScale: number;
+  eyeSpecial: EyeSpecial;
+  browY: number;
+  browAngle: number;
+  mouthOpen: number;
+  mouthForm: number;
+  mouthShape: MouthShape;
+  cheekPuff: number;
+  blush: number;
+  armPose: ArmPoseKey;
+  prevArmPose: ArmPoseKey;
+  armPoseBlend: number;
+  armWavePhase: number;
+  bassEnergy: number;
+  vocalEnergy: number;
+  isPlaying: boolean;
+  moodKey: MoodKey;
+  awareness: AwarenessState;
+  emotion: EmotionKey;
+  hair: {
+    bangsRot: number;
+    sideLRot: number;
+    sideRRot: number;
+    backRot: number;
+    ahogeRot: number;
+  };
+}
 
 export interface RigDomRefs {
   rootGroup: SVGGElement | null;
@@ -32,8 +82,11 @@ export interface RigDomRefs {
 }
 
 export function useJukeChanAnimator(
-  domRefs: RigDomRefs,
-  opts: { interactive?: boolean } = {}
+  domRefs: Partial<RigDomRefs> = {},
+  opts: {
+    interactive?: boolean;
+    onFrame?: (frame: Live2DFrameState) => void;
+  } = {}
 ) {
   const {
     currentMoodKey,
@@ -74,6 +127,8 @@ export function useJukeChanAnimator(
   const bounceSpring = new DampedSpring(0, { stiffness: 210, damping: 13 });
   const eyeOpenSpring = new DampedSpring(1, { stiffness: 240, damping: 20 });
   const mouthOpenSpring = new DampedSpring(0, { stiffness: 320, damping: 22 });
+  const gazeXSpring = new DampedSpring(0, { stiffness: 185, damping: 18 });
+  const gazeYSpring = new DampedSpring(0, { stiffness: 185, damping: 18 });
 
   // Secondary Hair Physics Chains
   const bangsChain = new HairSpringChain({ stiffness: 145, damping: 11 });
@@ -81,6 +136,16 @@ export function useJukeChanAnimator(
   const sideRChain = new HairSpringChain({ stiffness: 115, damping: 9.5 });
   const backHairChain = new HairSpringChain({ stiffness: 90, damping: 9 });
   const ahogeSpring = new DampedSpring(0, { stiffness: 195, damping: 7.5 });
+
+  // Smooth Live2D pose & expression blend state
+  let prevArmPose: ArmPoseKey = "holdEarcup";
+  let currentArmPose: ArmPoseKey = "holdEarcup";
+  let armBlendProgress = 1;
+  let eyeSmileSmooth = 0;
+  let cheekPuffSmooth = 0;
+  let blushSmooth = 0.25;
+  let browYSmooth = 0;
+  let browAngleSmooth = 0;
 
   let rafId: number | null = null;
   let lastFrameMs = performance.now();
@@ -194,6 +259,11 @@ export function useJukeChanAnimator(
         ? pointerY * 0.75 + saccadeY * 0.25
         : saccadeY;
 
+    gazeXSpring.target = targetGazeX;
+    gazeYSpring.target = targetGazeY;
+    const gazeX = gazeXSpring.step(dt);
+    const gazeY = gazeYSpring.step(dt);
+
     // 4. Head kinematics (spring-delayed follow of gaze + beat groove + emotion offset)
     const swayWave = reducedMotion
       ? 0
@@ -276,7 +346,7 @@ export function useJukeChanAnimator(
     mouthOpenSpring.target = targetMouthOpen;
     const mouthOpen = Math.max(0, Math.min(1, mouthOpenSpring.step(dt)));
 
-    // 8. Arm pose & wave oscillation
+    // 8. Arm pose transition blend (~180ms cubic ease) & wave oscillation
     const armPose = gestureSpec
       ? gestureSpec.armPose
       : isKaraokeActive.value
@@ -284,8 +354,34 @@ export function useJukeChanAnimator(
       : awareness.value === "asleep"
       ? "relaxed"
       : baseline.defaultArm;
+    if (armPose !== currentArmPose) {
+      prevArmPose = currentArmPose;
+      currentArmPose = armPose;
+      armBlendProgress = reducedMotion ? 1 : 0;
+    }
+    if (armBlendProgress < 1) {
+      armBlendProgress = Math.min(1, armBlendProgress + dt / 0.18);
+    }
+    const armPoseBlend =
+      armBlendProgress >= 1 ? 1 : 1 - Math.pow(1 - armBlendProgress, 3);
+
     const oscHz = gestureSpec?.oscillateSpeedHz ?? 2.2;
     const armWavePhase = Math.sin(nowMs * 0.001 * Math.PI * 2 * oscHz);
+
+    // Smooth expression weight transitions
+    const expAlpha = (speed: number) =>
+      reducedMotion ? 1 : 1 - Math.exp(-speed * dt);
+    const targetEyeSmile = emo.eyeSmile ?? 0;
+    const targetCheekPuff = emo.cheekPuff ?? 0;
+    const targetBlush = emo.blush ?? baseline.blush;
+    const targetBrowY = emo.browY ?? baseline.browY;
+    const targetBrowAngle = emo.browAngle ?? baseline.browAngle;
+
+    eyeSmileSmooth += (targetEyeSmile - eyeSmileSmooth) * expAlpha(16);
+    cheekPuffSmooth += (targetCheekPuff - cheekPuffSmooth) * expAlpha(14);
+    blushSmooth += (targetBlush - blushSmooth) * expAlpha(10);
+    browYSmooth += (targetBrowY - browYSmooth) * expAlpha(14);
+    browAngleSmooth += (targetBrowAngle - browAngleSmooth) * expAlpha(14);
 
     // Update reactive params for template morphs
     const p = params.value;
@@ -297,19 +393,19 @@ export function useJukeChanAnimator(
     p.bounce = bounce;
     p.eyeOpenL = finalEyeOpen;
     p.eyeOpenR = finalEyeOpen;
-    p.eyeSmile = emo.eyeSmile ?? 0;
-    p.gazeX = targetGazeX;
-    p.gazeY = targetGazeY;
+    p.eyeSmile = eyeSmileSmooth;
+    p.gazeX = gazeX;
+    p.gazeY = gazeY;
     p.pupilScale =
       (emo.pupilScale ?? 1) + (beat.isPlaying ? beat.bassEnergy * 0.08 : 0);
     p.eyeSpecial = gestureSpec?.eyeSpecial ?? emo.eyeSpecial ?? "none";
-    p.browY = emo.browY ?? baseline.browY;
-    p.browAngle = emo.browAngle ?? baseline.browAngle;
+    p.browY = browYSmooth;
+    p.browAngle = browAngleSmooth;
     p.mouthOpen = mouthOpen;
     p.mouthForm = emo.mouthForm ?? baseline.mouthForm;
     p.mouthShape = emo.mouthShape ?? baseline.mouthShape;
-    p.cheekPuff = emo.cheekPuff ?? 0;
-    p.blush = emo.blush ?? baseline.blush;
+    p.cheekPuff = cheekPuffSmooth;
+    p.blush = blushSmooth;
     p.armPose = armPose;
     p.armWavePhase = armWavePhase;
     p.hair.bangsRot = bangsRot;
@@ -317,6 +413,49 @@ export function useJukeChanAnimator(
     p.hair.sideRRot = sideRRot;
     p.hair.backRot = backRot;
     p.hair.ahogeRot = ahogeRot;
+
+    if (opts.onFrame) {
+      opts.onFrame({
+        nowMs,
+        headYaw,
+        headPitch,
+        headRoll,
+        bodySway,
+        breath,
+        bounce,
+        eyeOpenL: finalEyeOpen,
+        eyeOpenR: finalEyeOpen,
+        eyeSmile: eyeSmileSmooth,
+        gazeX,
+        gazeY,
+        pupilScale: p.pupilScale,
+        eyeSpecial: p.eyeSpecial,
+        browY: browYSmooth,
+        browAngle: browAngleSmooth,
+        mouthOpen,
+        mouthForm: p.mouthForm,
+        mouthShape: p.mouthShape,
+        cheekPuff: cheekPuffSmooth,
+        blush: blushSmooth,
+        armPose,
+        prevArmPose,
+        armPoseBlend,
+        armWavePhase,
+        bassEnergy: beat.bassEnergy,
+        vocalEnergy: beat.vocalEnergy,
+        isPlaying: beat.isPlaying,
+        moodKey,
+        awareness: awareness.value,
+        emotion: activeEmotionKey,
+        hair: {
+          bangsRot,
+          sideLRot,
+          sideRRot,
+          backRot,
+          ahogeRot,
+        },
+      });
+    }
 
     // Direct fast SVG transform writes for smooth 60fps
     const breathScaleY = 1 + breath * 0.016;

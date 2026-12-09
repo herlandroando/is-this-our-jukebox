@@ -1,7 +1,36 @@
 import { Database } from "bun:sqlite";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { QueueTrack, SearchResult, ChatMessage, MemberRole } from "./types.ts";
+import type {
+  AutoMixSeedConfig,
+  ChatMessage,
+  FavoriteTrack,
+  MemberRole,
+  OfficePlaylistAccent,
+  OfficePlaylistDetail,
+  OfficePlaylistTrack,
+  QueueTrack,
+  RecentTrackResult,
+  RoomFavoriteTrack,
+  RoomGifItem,
+  SearchResult,
+  TrackMood,
+} from "./types.ts";
+
+export const ROLE_INACTIVITY_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours
+
+export type RoleSessionSource = "passcode" | "manual" | "admin_token";
+
+export interface RoleSessionRecord {
+  clientId: string;
+  role: MemberRole;
+  source: RoleSessionSource;
+  bootId?: string;
+  grantedAt: number;
+  lastActiveAt: number;
+  expiresAt: number;
+}
 import type { TriviaPresetItem } from "./trivia/types.ts";
 import type {
   RhythmBeatmap,
@@ -137,9 +166,9 @@ class JukeboxDatabase {
     this.saveQueueStmt = this.db.prepare(`
       INSERT INTO queue_items (
         queue_id, id, provider, permalink, title, artist,
-        thumbnail, duration, requested_by, requested_at,
+        thumbnail, duration, requested_by, requested_by_client_id, requested_at,
         votes, voters_json, voted_ips_json, status, fallback_count, position
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     this.loadQueueStmt = this.db.prepare("SELECT * FROM queue_items ORDER BY position ASC");
 
@@ -211,6 +240,7 @@ class JukeboxDatabase {
         thumbnail TEXT,
         duration INTEGER NOT NULL,
         requested_by TEXT NOT NULL,
+        requested_by_client_id TEXT,
         requested_at INTEGER NOT NULL,
         votes INTEGER NOT NULL DEFAULT 1,
         voters_json TEXT NOT NULL DEFAULT '[]',
@@ -220,6 +250,10 @@ class JukeboxDatabase {
         position INTEGER NOT NULL
       );
     `);
+
+    try {
+      this.db.run("ALTER TABLE queue_items ADD COLUMN requested_by_client_id TEXT");
+    } catch {}
 
     // 2. Persistent Now Playing Track
     this.db.run(`
@@ -355,6 +389,89 @@ class JukeboxDatabase {
       CREATE INDEX IF NOT EXISTS idx_chat_messages_cat_id ON chat_messages (category, id DESC);
       CREATE INDEX IF NOT EXISTS idx_chat_messages_created ON chat_messages (created_at DESC);
     `);
+
+    // 10. Local-First Shared Room GIF Library
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS room_gifs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        url TEXT NOT NULL UNIQUE,
+        preview_url TEXT,
+        title TEXT NOT NULL DEFAULT '',
+        tags TEXT NOT NULL DEFAULT '',
+        provider TEXT NOT NULL DEFAULT 'link',
+        added_by TEXT,
+        use_count INTEGER NOT NULL DEFAULT 1,
+        last_used_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_room_gifs_used ON room_gifs (use_count DESC, last_used_at DESC);
+    `);
+
+    // 11. Persistent Role Sessions (3-hour sliding inactivity + sessionToken binding)
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS role_sessions (
+        client_id TEXT PRIMARY KEY,
+        session_token_hash TEXT NOT NULL,
+        role TEXT NOT NULL,
+        source TEXT NOT NULL,
+        boot_id TEXT,
+        granted_at INTEGER NOT NULL,
+        last_active_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_role_sessions_expires ON role_sessions (expires_at);
+    `);
+
+    // 12. Shared Office Playlists & Tracks
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS office_playlists (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        icon TEXT NOT NULL DEFAULT 'list-music',
+        accent_color TEXT NOT NULL DEFAULT 'lime',
+        is_collaborative INTEGER NOT NULL DEFAULT 1,
+        source_type TEXT NOT NULL DEFAULT 'manual',
+        auto_seed_json TEXT,
+        created_by_client_id TEXT,
+        created_by_name TEXT NOT NULL DEFAULT 'Host DJ',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_office_playlists_updated ON office_playlists (updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS office_playlist_tracks (
+        playlist_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        permalink TEXT,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        thumbnail TEXT,
+        duration INTEGER NOT NULL DEFAULT 0,
+        added_by_client_id TEXT,
+        added_by_name TEXT,
+        position INTEGER NOT NULL DEFAULT 0,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (playlist_id, track_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_office_playlist_tracks_pos ON office_playlist_tracks (playlist_id, position ASC);
+
+      CREATE TABLE IF NOT EXISTS client_favorites (
+        client_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        permalink TEXT,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        thumbnail TEXT,
+        duration INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (client_id, track_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_client_favorites_track ON client_favorites (track_id);
+      CREATE INDEX IF NOT EXISTS idx_client_favorites_created ON client_favorites (client_id, created_at DESC);
+    `);
   }
 
   public purgeTestingTracks(): void {
@@ -414,6 +531,7 @@ class JukeboxDatabase {
           t.thumbnail || null,
           t.duration || 0,
           t.requestedBy || "Anonymous",
+          t.requestedByClientId || t.voters?.[0]?.clientId || null,
           t.requestedAt || Date.now(),
           t.votes || 1,
           JSON.stringify(t.voters || []),
@@ -437,23 +555,27 @@ class JukeboxDatabase {
       const rows = this.loadQueueStmt.all() as any[];
 
       return rows
-        .map((r) => ({
-          queueId: r.queue_id,
-          id: r.id,
-          provider: r.provider,
-          permalink: r.permalink || undefined,
-          title: r.title,
-          artist: r.artist,
-          thumbnail: r.thumbnail || "",
-          duration: r.duration,
-          requestedBy: r.requested_by,
-          requestedAt: r.requested_at,
-          votes: r.votes,
-          voters: JSON.parse(r.voters_json || "[]"),
-          votedIps: JSON.parse(r.voted_ips_json || "[]"),
-          status: r.status,
-          fallbackCount: r.fallback_count || 0,
-        }))
+        .map((r) => {
+          const voters = JSON.parse(r.voters_json || "[]");
+          return {
+            queueId: r.queue_id,
+            id: r.id,
+            provider: r.provider,
+            permalink: r.permalink || undefined,
+            title: r.title,
+            artist: r.artist,
+            thumbnail: r.thumbnail || "",
+            duration: r.duration,
+            requestedBy: r.requested_by,
+            requestedByClientId: r.requested_by_client_id || voters[0]?.clientId || undefined,
+            requestedAt: r.requested_at,
+            votes: r.votes,
+            voters,
+            votedIps: JSON.parse(r.voted_ips_json || "[]"),
+            status: r.status,
+            fallbackCount: r.fallback_count || 0,
+          };
+        })
         .filter((t) => !isTestingTrack(t));
     } catch (err) {
       console.error("[db] Error loading queue:", err);
@@ -553,37 +675,75 @@ class JukeboxDatabase {
     }
   }
 
-  public getRecentTracks(clientId?: string, limit: number = 30): SearchResult[] {
+  public getRecentTracks(
+    clientIdOrOptions?: string | { clientId?: string; query?: string; limit?: number },
+    limitArg: number = 30
+  ): RecentTrackResult[] {
     try {
-      let rows: any[];
+      const opts =
+        typeof clientIdOrOptions === "object" && clientIdOrOptions !== null
+          ? clientIdOrOptions
+          : { clientId: clientIdOrOptions, limit: limitArg };
+      const clientId = opts.clientId?.trim() || undefined;
+      const query = opts.query?.trim().toLowerCase() || "";
+      const safeLimit = Math.min(100, Math.max(1, Number(opts.limit ?? limitArg) || 30));
+
+      const whereParts: string[] = [NOT_TESTING_TRACK_SQL];
+      const params: any[] = [];
       if (clientId) {
-        rows = this.db
-          .query(`
-            SELECT
-              id, provider, permalink, title, artist, thumbnail, duration,
-              MAX(played_at) as recent_time
-            FROM track_stats
-            WHERE client_id = ?
-              AND ${NOT_TESTING_TRACK_SQL}
-            GROUP BY id
-            ORDER BY recent_time DESC
-            LIMIT ?
-          `)
-          .all(clientId, limit) as any[];
-      } else {
-        rows = this.db
-          .query(`
-            SELECT
-              id, provider, permalink, title, artist, thumbnail, duration,
-              MAX(played_at) as recent_time
-            FROM track_stats
-            WHERE ${NOT_TESTING_TRACK_SQL}
-            GROUP BY id
-            ORDER BY recent_time DESC
-            LIMIT ?
-          `)
-          .all(limit) as any[];
+        whereParts.push("client_id = ?");
+        params.push(clientId);
       }
+      if (query) {
+        const pattern = `%${query}%`;
+        whereParts.push("(lower(title) LIKE ? OR lower(artist) LIKE ? OR lower(COALESCE(requested_by, '')) LIKE ?)");
+        params.push(pattern, pattern, pattern);
+      }
+
+      const sql = `
+        WITH scoped_stats AS (
+          SELECT
+            id, provider, permalink, title, artist, thumbnail, duration,
+            requested_by, client_id, played_at
+          FROM track_stats
+          WHERE ${whereParts.join(" AND ")}
+        ),
+        latest_per_track AS (
+          SELECT
+            id, provider, permalink, title, artist, thumbnail, duration,
+            COALESCE(requested_by, 'Auto-DJ 🎧') AS last_requested_by,
+            client_id AS last_requested_by_client_id,
+            MAX(played_at) AS last_played_at
+          FROM scoped_stats
+          GROUP BY id
+          ORDER BY last_played_at DESC
+          LIMIT ?
+        ),
+        room_counts AS (
+          SELECT id, COUNT(*) AS play_count
+          FROM track_stats
+          WHERE ${NOT_TESTING_TRACK_SQL}
+          GROUP BY id
+        ),
+        fav_counts AS (
+          SELECT track_id, COUNT(*) AS favorite_count
+          FROM client_favorites
+          GROUP BY track_id
+        )
+        SELECT
+          lp.*,
+          COALESCE(rc.play_count, 1) AS play_count,
+          tm.mood AS mood,
+          tm.genre AS genre,
+          COALESCE(fc.favorite_count, 0) AS favorite_count
+        FROM latest_per_track lp
+        LEFT JOIN room_counts rc ON rc.id = lp.id
+        LEFT JOIN track_metadata_cache tm ON tm.id = lp.id
+        LEFT JOIN fav_counts fc ON fc.track_id = lp.id
+        ORDER BY lp.last_played_at DESC
+      `;
+
+      const rows = this.db.query(sql).all(...params, safeLimit) as any[];
 
       return rows.map((r) => ({
         id: r.id,
@@ -592,12 +752,557 @@ class JukeboxDatabase {
         title: r.title,
         artist: r.artist,
         thumbnail: r.thumbnail || "",
-        duration: r.duration,
+        duration: r.duration || 0,
+        playCount: r.play_count || 1,
+        lastPlayedAt: r.last_played_at || Date.now(),
+        lastRequestedBy: r.last_requested_by || "Auto-DJ 🎧",
+        lastRequestedByClientId: r.last_requested_by_client_id || undefined,
+        mood: r.mood || undefined,
+        genre: r.genre || undefined,
+        favoriteCount: r.favorite_count || 0,
       }));
     } catch (err) {
       console.error("[db] Error getting recent tracks:", err);
       return [];
     }
+  }
+
+  public getTracksByMood(mood: TrackMood, limit: number = 25): Array<TopTrackResult & { mood: TrackMood; genre?: string }> {
+    try {
+      const safeLimit = Math.min(80, Math.max(1, limit));
+      const rows = this.db
+        .query(`
+          WITH clean_stats AS (
+            SELECT
+              id, provider, permalink, title, artist, thumbnail, duration,
+              COUNT(*) AS play_count,
+              MAX(played_at) AS last_played_at
+            FROM track_stats
+            WHERE ${NOT_TESTING_TRACK_SQL}
+            GROUP BY id
+          )
+          SELECT
+            cs.*,
+            tm.mood AS mood,
+            tm.genre AS genre
+          FROM clean_stats cs
+          INNER JOIN track_metadata_cache tm ON tm.id = cs.id
+          WHERE tm.mood = ?
+          ORDER BY cs.play_count DESC, cs.last_played_at DESC
+          LIMIT ?
+        `)
+        .all(mood, safeLimit) as any[];
+
+      return rows.map((r) => ({
+        id: r.id,
+        provider: r.provider,
+        permalink: r.permalink || undefined,
+        title: r.title,
+        artist: r.artist,
+        thumbnail: r.thumbnail || "",
+        duration: r.duration || 0,
+        playCount: r.play_count || 1,
+        lastPlayedAt: r.last_played_at || Date.now(),
+        mood: r.mood as TrackMood,
+        genre: r.genre || undefined,
+      }));
+    } catch (err) {
+      console.error("[db] Error getting tracks by mood:", err);
+      return [];
+    }
+  }
+
+  // --- Client & Room Favorites Persistence ---
+
+  public syncClientFavorites(clientId: string, tracks: SearchResult[]): FavoriteTrack[] {
+    const cleanClientId = clientId.trim();
+    if (!cleanClientId || !Array.isArray(tracks) || tracks.length === 0) {
+      return this.getClientFavorites(cleanClientId);
+    }
+
+    const insertStmt = this.db.prepare(`
+      INSERT OR IGNORE INTO client_favorites (
+        client_id, track_id, provider, permalink, title, artist, thumbnail, duration, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const now = Date.now();
+    const tx = this.db.transaction((items: SearchResult[]) => {
+      for (let i = 0; i < items.length; i++) {
+        const t = items[i];
+        if (!t || !t.id || !t.title || isTestingTrack(t)) continue;
+        insertStmt.run(
+          cleanClientId,
+          t.id,
+          t.provider || "yt",
+          t.permalink || null,
+          t.title,
+          t.artist || "Unknown Artist",
+          t.thumbnail || "",
+          t.duration || 0,
+          now - i
+        );
+      }
+    });
+
+    try {
+      tx(tracks);
+    } catch (err) {
+      console.error("[db] Error syncing client favorites:", err);
+    }
+    return this.getClientFavorites(cleanClientId);
+  }
+
+  public setClientFavorite(clientId: string, track: SearchResult, isFavorite: boolean): void {
+    const cleanClientId = clientId.trim();
+    if (!cleanClientId || !track?.id || isTestingTrack(track)) return;
+    try {
+      if (isFavorite) {
+        this.db
+          .prepare(`
+            INSERT INTO client_favorites (
+              client_id, track_id, provider, permalink, title, artist, thumbnail, duration, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(client_id, track_id) DO UPDATE SET
+              title = excluded.title,
+              artist = excluded.artist,
+              thumbnail = excluded.thumbnail,
+              duration = excluded.duration,
+              permalink = excluded.permalink
+          `)
+          .run(
+            cleanClientId,
+            track.id,
+            track.provider || "yt",
+            track.permalink || null,
+            track.title || "Untitled",
+            track.artist || "Unknown Artist",
+            track.thumbnail || "",
+            track.duration || 0,
+            Date.now()
+          );
+      } else {
+        this.db
+          .prepare("DELETE FROM client_favorites WHERE client_id = ? AND track_id = ?")
+          .run(cleanClientId, track.id);
+      }
+    } catch (err) {
+      console.error("[db] Error updating client favorite:", err);
+    }
+  }
+
+  public getClientFavorites(clientId: string, limit: number = 100): FavoriteTrack[] {
+    const cleanClientId = clientId.trim();
+    if (!cleanClientId) return [];
+    try {
+      const rows = this.db
+        .query(`
+          WITH fav_counts AS (
+            SELECT track_id, COUNT(*) AS star_count
+            FROM client_favorites
+            GROUP BY track_id
+          )
+          SELECT
+            cf.track_id AS id,
+            cf.provider,
+            cf.permalink,
+            cf.title,
+            cf.artist,
+            cf.thumbnail,
+            cf.duration,
+            cf.created_at,
+            COALESCE(fc.star_count, 1) AS star_count,
+            tm.mood AS mood,
+            tm.genre AS genre
+          FROM client_favorites cf
+          LEFT JOIN fav_counts fc ON fc.track_id = cf.track_id
+          LEFT JOIN track_metadata_cache tm ON tm.id = cf.track_id
+          WHERE cf.client_id = ?
+          ORDER BY cf.created_at DESC
+          LIMIT ?
+        `)
+        .all(cleanClientId, limit) as any[];
+
+      return rows
+        .map((r) => ({
+          id: r.id,
+          provider: r.provider,
+          permalink: r.permalink || undefined,
+          title: r.title,
+          artist: r.artist,
+          thumbnail: r.thumbnail || "",
+          duration: r.duration || 0,
+          createdAt: r.created_at || Date.now(),
+          starCount: r.star_count || 1,
+          mood: r.mood || undefined,
+          genre: r.genre || undefined,
+        }))
+        .filter((t) => !isTestingTrack(t));
+    } catch (err) {
+      console.error("[db] Error getting client favorites:", err);
+      return [];
+    }
+  }
+
+  public getRoomFavorites(limit: number = 50): RoomFavoriteTrack[] {
+    try {
+      const rows = this.db
+        .query(`
+          SELECT
+            cf.track_id AS id,
+            cf.provider,
+            cf.permalink,
+            cf.title,
+            cf.artist,
+            cf.thumbnail,
+            cf.duration,
+            COUNT(DISTINCT cf.client_id) AS star_count,
+            MAX(cf.created_at) AS last_starred_at,
+            tm.mood AS mood,
+            tm.genre AS genre
+          FROM client_favorites cf
+          LEFT JOIN track_metadata_cache tm ON tm.id = cf.track_id
+          GROUP BY cf.track_id
+          ORDER BY star_count DESC, last_starred_at DESC
+          LIMIT ?
+        `)
+        .all(limit) as any[];
+
+      return rows
+        .map((r) => ({
+          id: r.id,
+          provider: r.provider,
+          permalink: r.permalink || undefined,
+          title: r.title,
+          artist: r.artist,
+          thumbnail: r.thumbnail || "",
+          duration: r.duration || 0,
+          starCount: r.star_count || 1,
+          lastStarredAt: r.last_starred_at || Date.now(),
+          mood: r.mood || undefined,
+          genre: r.genre || undefined,
+        }))
+        .filter((t) => !isTestingTrack(t));
+    } catch (err) {
+      console.error("[db] Error getting room favorites:", err);
+      return [];
+    }
+  }
+
+  // --- Shared Office Playlists Persistence ---
+
+  private mapOfficePlaylistRow(row: any, tracks: OfficePlaylistTrack[]): OfficePlaylistDetail {
+    let autoSeed: AutoMixSeedConfig | undefined = undefined;
+    if (row.auto_seed_json) {
+      try {
+        autoSeed = JSON.parse(row.auto_seed_json) as AutoMixSeedConfig;
+      } catch {}
+    }
+
+    const coverThumbnails = tracks
+      .map((t) => t.thumbnail)
+      .filter((t): t is string => Boolean(t))
+      .slice(0, 4);
+
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description || "",
+      icon: row.icon || "list-music",
+      accentColor: (row.accent_color || "lime") as OfficePlaylistAccent,
+      isCollaborative: Boolean(row.is_collaborative),
+      sourceType: (row.source_type || "manual") as "manual" | "auto_mix" | "imported",
+      trackCount: tracks.length,
+      coverThumbnails,
+      createdByClientId: row.created_by_client_id || undefined,
+      createdByName: row.created_by_name || "Host DJ",
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      isAutoGenerated: false,
+      tracks,
+      autoSeed,
+    };
+  }
+
+  private getPlaylistTracksMap(): Map<string, OfficePlaylistTrack[]> {
+    const map = new Map<string, OfficePlaylistTrack[]>();
+    const rows = this.db
+      .query("SELECT * FROM office_playlist_tracks ORDER BY playlist_id ASC, position ASC, added_at ASC")
+      .all() as any[];
+
+    for (const r of rows) {
+      const track: OfficePlaylistTrack = {
+        id: r.track_id,
+        provider: r.provider,
+        permalink: r.permalink || undefined,
+        title: r.title,
+        artist: r.artist,
+        thumbnail: r.thumbnail || "",
+        duration: r.duration || 0,
+        addedByClientId: r.added_by_client_id || undefined,
+        addedByName: r.added_by_name || undefined,
+        position: r.position || 0,
+        addedAt: r.added_at || Date.now(),
+      };
+      if (isTestingTrack(track)) continue;
+      const list = map.get(r.playlist_id) || [];
+      list.push(track);
+      map.set(r.playlist_id, list);
+    }
+    return map;
+  }
+
+  public listOfficePlaylists(): OfficePlaylistDetail[] {
+    try {
+      const rows = this.db
+        .query("SELECT * FROM office_playlists ORDER BY updated_at DESC, created_at DESC")
+        .all() as any[];
+      const tracksMap = this.getPlaylistTracksMap();
+      return rows.map((r) => this.mapOfficePlaylistRow(r, tracksMap.get(r.id) || []));
+    } catch (err) {
+      console.error("[db] Error listing office playlists:", err);
+      return [];
+    }
+  }
+
+  public getOfficePlaylistById(playlistId: string): OfficePlaylistDetail | null {
+    try {
+      const row = this.db
+        .query("SELECT * FROM office_playlists WHERE id = ? LIMIT 1")
+        .get(playlistId) as any;
+      if (!row) return null;
+
+      const trackRows = this.db
+        .query("SELECT * FROM office_playlist_tracks WHERE playlist_id = ? ORDER BY position ASC, added_at ASC")
+        .all(playlistId) as any[];
+
+      const tracks: OfficePlaylistTrack[] = trackRows
+        .map((r) => ({
+          id: r.track_id,
+          provider: r.provider,
+          permalink: r.permalink || undefined,
+          title: r.title,
+          artist: r.artist,
+          thumbnail: r.thumbnail || "",
+          duration: r.duration || 0,
+          addedByClientId: r.added_by_client_id || undefined,
+          addedByName: r.added_by_name || undefined,
+          position: r.position || 0,
+          addedAt: r.added_at || Date.now(),
+        }))
+        .filter((t) => !isTestingTrack(t));
+
+      return this.mapOfficePlaylistRow(row, tracks);
+    } catch (err) {
+      console.error("[db] Error getting office playlist:", err);
+      return null;
+    }
+  }
+
+  public createOfficePlaylist(params: {
+    id?: string;
+    name: string;
+    description?: string;
+    icon?: string;
+    accentColor?: OfficePlaylistAccent;
+    isCollaborative?: boolean;
+    sourceType?: "manual" | "auto_mix" | "imported";
+    autoSeed?: AutoMixSeedConfig;
+    createdByClientId?: string;
+    createdByName?: string;
+    tracks?: SearchResult[];
+  }): OfficePlaylistDetail {
+    const id = params.id || `pl_${randomUUID().slice(0, 8)}`;
+    const now = Date.now();
+    const cleanName = params.name.trim().slice(0, 60) || "Office Mix";
+    const cleanDesc = (params.description || "").trim().slice(0, 160);
+    const icon = params.icon || "list-music";
+    const accentColor = params.accentColor || "lime";
+    const isCollaborative = params.isCollaborative !== false ? 1 : 0;
+    const sourceType = params.sourceType || "manual";
+    const autoSeedJson = params.autoSeed ? JSON.stringify(params.autoSeed) : null;
+
+    this.db
+      .prepare(`
+        INSERT INTO office_playlists (
+          id, name, description, icon, accent_color, is_collaborative,
+          source_type, auto_seed_json, created_by_client_id, created_by_name,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        id,
+        cleanName,
+        cleanDesc,
+        icon,
+        accentColor,
+        isCollaborative,
+        sourceType,
+        autoSeedJson,
+        params.createdByClientId || null,
+        (params.createdByName || "Host DJ").trim().slice(0, 40),
+        now,
+        now
+      );
+
+    if (params.tracks && params.tracks.length > 0) {
+      this.addTracksToOfficePlaylist(id, params.tracks, {
+        clientId: params.createdByClientId,
+        nickname: params.createdByName || "Host DJ",
+      });
+    }
+
+    return this.getOfficePlaylistById(id)!;
+  }
+
+  public updateOfficePlaylist(
+    playlistId: string,
+    patch: {
+      name?: string;
+      description?: string;
+      icon?: string;
+      accentColor?: OfficePlaylistAccent;
+      isCollaborative?: boolean;
+    }
+  ): OfficePlaylistDetail | null {
+    const existing = this.getOfficePlaylistById(playlistId);
+    if (!existing) return null;
+
+    const nextName = patch.name !== undefined ? patch.name.trim().slice(0, 60) || existing.name : existing.name;
+    const nextDesc = patch.description !== undefined ? patch.description.trim().slice(0, 160) : existing.description;
+    const nextIcon = patch.icon || existing.icon;
+    const nextAccent = patch.accentColor || existing.accentColor;
+    const nextCollab = patch.isCollaborative !== undefined ? (patch.isCollaborative ? 1 : 0) : existing.isCollaborative ? 1 : 0;
+
+    this.db
+      .prepare(`
+        UPDATE office_playlists
+        SET name = ?, description = ?, icon = ?, accent_color = ?, is_collaborative = ?, updated_at = ?
+        WHERE id = ?
+      `)
+      .run(nextName, nextDesc, nextIcon, nextAccent, nextCollab, Date.now(), playlistId);
+
+    return this.getOfficePlaylistById(playlistId);
+  }
+
+  public deleteOfficePlaylist(playlistId: string): boolean {
+    try {
+      const tx = this.db.transaction((id: string) => {
+        this.db.prepare("DELETE FROM office_playlist_tracks WHERE playlist_id = ?").run(id);
+        return this.db.prepare("DELETE FROM office_playlists WHERE id = ?").run(id);
+      });
+      const res = tx(playlistId);
+      return res.changes > 0;
+    } catch (err) {
+      console.error("[db] Error deleting office playlist:", err);
+      return false;
+    }
+  }
+
+  public addTracksToOfficePlaylist(
+    playlistId: string,
+    tracks: SearchResult[],
+    addedBy?: { clientId?: string; nickname?: string }
+  ): { addedCount: number; skippedDuplicates: number; playlist: OfficePlaylistDetail | null } {
+    const existing = this.getOfficePlaylistById(playlistId);
+    if (!existing) return { addedCount: 0, skippedDuplicates: 0, playlist: null };
+
+    const maxPosRow = this.db
+      .query("SELECT COALESCE(MAX(position), -1) AS max_pos FROM office_playlist_tracks WHERE playlist_id = ?")
+      .get(playlistId) as { max_pos: number } | null;
+    let nextPos = (maxPosRow?.max_pos ?? -1) + 1;
+
+    const existingIds = new Set(existing.tracks.map((t) => t.id));
+    const insertStmt = this.db.prepare(`
+      INSERT OR IGNORE INTO office_playlist_tracks (
+        playlist_id, track_id, provider, permalink, title, artist,
+        thumbnail, duration, added_by_client_id, added_by_name, position, added_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    let addedCount = 0;
+    let skippedDuplicates = 0;
+    const now = Date.now();
+
+    const tx = this.db.transaction((items: SearchResult[]) => {
+      for (const t of items) {
+        if (!t || !t.id || !t.title || isTestingTrack(t)) continue;
+        if (existingIds.has(t.id)) {
+          skippedDuplicates++;
+          continue;
+        }
+        existingIds.add(t.id);
+        insertStmt.run(
+          playlistId,
+          t.id,
+          t.provider || "yt",
+          t.permalink || null,
+          t.title,
+          t.artist || "Unknown Artist",
+          t.thumbnail || "",
+          t.duration || 0,
+          addedBy?.clientId || null,
+          (addedBy?.nickname || "Coworker").trim().slice(0, 40),
+          nextPos++,
+          now + addedCount
+        );
+        addedCount++;
+      }
+      if (addedCount > 0) {
+        this.db.prepare("UPDATE office_playlists SET updated_at = ? WHERE id = ?").run(Date.now(), playlistId);
+      }
+    });
+
+    tx(tracks);
+    return {
+      addedCount,
+      skippedDuplicates,
+      playlist: this.getOfficePlaylistById(playlistId),
+    };
+  }
+
+  public removeTrackFromOfficePlaylist(playlistId: string, trackId: string): boolean {
+    try {
+      const res = this.db
+        .prepare("DELETE FROM office_playlist_tracks WHERE playlist_id = ? AND track_id = ?")
+        .run(playlistId, trackId);
+      if (res.changes > 0) {
+        this.db.prepare("UPDATE office_playlists SET updated_at = ? WHERE id = ?").run(Date.now(), playlistId);
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.error("[db] Error removing track from office playlist:", err);
+      return false;
+    }
+  }
+
+  public reorderOfficePlaylistTrack(playlistId: string, trackId: string, toIndex: number): OfficePlaylistDetail | null {
+    const playlist = this.getOfficePlaylistById(playlistId);
+    if (!playlist) return null;
+
+    const tracks = [...playlist.tracks];
+    const fromIdx = tracks.findIndex((t) => t.id === trackId);
+    if (fromIdx === -1) return playlist;
+
+    const clampedTo = Math.max(0, Math.min(tracks.length - 1, Math.round(toIndex)));
+    if (fromIdx === clampedTo) return playlist;
+
+    const [moved] = tracks.splice(fromIdx, 1);
+    tracks.splice(clampedTo, 0, moved);
+
+    const updateStmt = this.db.prepare(
+      "UPDATE office_playlist_tracks SET position = ? WHERE playlist_id = ? AND track_id = ?"
+    );
+    const tx = this.db.transaction(() => {
+      for (let i = 0; i < tracks.length; i++) {
+        updateStmt.run(i, playlistId, tracks[i].id);
+      }
+      this.db.prepare("UPDATE office_playlists SET updated_at = ? WHERE id = ?").run(Date.now(), playlistId);
+    });
+    tx();
+
+    return this.getOfficePlaylistById(playlistId);
   }
 
   public getOfficePlaylistTracks(limit: number = 80): TopTrackResult[] {
@@ -1281,6 +1986,349 @@ class JukeboxDatabase {
     } catch (err) {
       console.error("[db] Error getting chat history:", err);
       return { messages: [], hasMore: false };
+    }
+  }
+
+  public getChatMessageById(id: number): ChatMessage | null {
+    try {
+      if (!Number.isFinite(id) || id <= 0) return null;
+      const r = this.db.prepare("SELECT * FROM chat_messages WHERE id = ? LIMIT 1").get(id) as any;
+      if (!r) return null;
+      return {
+        id: r.id,
+        clientId: r.client_id || undefined,
+        nickname: r.nickname,
+        role: r.role || "member",
+        category: r.category,
+        type: r.type,
+        text: r.text,
+        metadata: r.metadata_json ? JSON.parse(r.metadata_json) : {},
+        createdAt: r.created_at,
+      };
+    } catch (err) {
+      console.error("[db] Error getting chat message by id:", err);
+      return null;
+    }
+  }
+
+  public upsertRoomGif(input: {
+    url: string;
+    previewUrl?: string;
+    title?: string;
+    tags?: string;
+    provider?: string;
+    addedBy?: string;
+  }): RoomGifItem | null {
+    try {
+      const cleanUrl = (input.url || "").trim();
+      if (!cleanUrl) return null;
+      const now = Date.now();
+      const title = (input.title || "").trim().slice(0, 120);
+      const tags = (input.tags || "").trim().slice(0, 180);
+      const provider = (input.provider || "link").trim().slice(0, 32);
+
+      this.db
+        .prepare(
+          `
+          INSERT INTO room_gifs (url, preview_url, title, tags, provider, added_by, use_count, last_used_at, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+          ON CONFLICT(url) DO UPDATE SET
+            use_count = room_gifs.use_count + 1,
+            last_used_at = excluded.last_used_at,
+            preview_url = COALESCE(NULLIF(excluded.preview_url, ''), room_gifs.preview_url),
+            title = CASE WHEN length(trim(excluded.title)) > 0 THEN excluded.title ELSE room_gifs.title END,
+            tags = CASE WHEN length(trim(excluded.tags)) > 0 THEN excluded.tags ELSE room_gifs.tags END
+        `
+        )
+        .run(cleanUrl, input.previewUrl || null, title, tags, provider, input.addedBy || null, now, now);
+
+      const r = this.db.prepare("SELECT * FROM room_gifs WHERE url = ? LIMIT 1").get(cleanUrl) as any;
+      if (!r) return null;
+      return {
+        id: r.id,
+        url: r.url,
+        previewUrl: r.preview_url || undefined,
+        title: r.title || "",
+        tags: r.tags || "",
+        provider: r.provider || "link",
+        addedBy: r.added_by || undefined,
+        useCount: r.use_count,
+        lastUsedAt: r.last_used_at,
+        createdAt: r.created_at,
+      };
+    } catch (err) {
+      console.error("[db] Error upserting room GIF:", err);
+      return null;
+    }
+  }
+
+  public searchRoomGifs(query = "", limit = 30): RoomGifItem[] {
+    return this.searchRoomGifsPaginated(query, limit, 0).items;
+  }
+
+  public searchRoomGifsPaginated(
+    query = "",
+    limit = 12,
+    offset = 0
+  ): { items: RoomGifItem[]; total: number; hasMore: boolean } {
+    try {
+      const safeLimit = Math.min(Math.max(Number(limit) || 12, 1), 60);
+      const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+      const q = query.trim().toLowerCase();
+      let rows: any[];
+      let total = 0;
+
+      if (q) {
+        const pattern = `%${q}%`;
+        const countRow = this.db
+          .prepare(
+            `SELECT COUNT(*) as cnt FROM room_gifs
+             WHERE lower(title) LIKE ? OR lower(tags) LIKE ? OR lower(url) LIKE ? OR lower(COALESCE(added_by, '')) LIKE ?`
+          )
+          .get(pattern, pattern, pattern, pattern) as { cnt: number } | undefined;
+        total = Number(countRow?.cnt || 0);
+
+        rows = this.db
+          .prepare(
+            `SELECT * FROM room_gifs
+             WHERE lower(title) LIKE ? OR lower(tags) LIKE ? OR lower(url) LIKE ? OR lower(COALESCE(added_by, '')) LIKE ?
+             ORDER BY use_count DESC, last_used_at DESC
+             LIMIT ? OFFSET ?`
+          )
+          .all(pattern, pattern, pattern, pattern, safeLimit, safeOffset) as any[];
+      } else {
+        const countRow = this.db.prepare("SELECT COUNT(*) as cnt FROM room_gifs").get() as { cnt: number } | undefined;
+        total = Number(countRow?.cnt || 0);
+
+        rows = this.db
+          .prepare(
+            `SELECT * FROM room_gifs
+             ORDER BY last_used_at DESC, use_count DESC
+             LIMIT ? OFFSET ?`
+          )
+          .all(safeLimit, safeOffset) as any[];
+      }
+
+      const items: RoomGifItem[] = rows.map((r) => ({
+        id: r.id,
+        url: r.url,
+        previewUrl: r.preview_url || undefined,
+        title: r.title || "",
+        tags: r.tags || "",
+        provider: r.provider || "link",
+        addedBy: r.added_by || undefined,
+        useCount: r.use_count,
+        lastUsedAt: r.last_used_at,
+        createdAt: r.created_at,
+      }));
+
+      return {
+        items,
+        total,
+        hasMore: safeOffset + items.length < total,
+      };
+    } catch (err) {
+      console.error("[db] Error searching room GIFs:", err);
+      return { items: [], total: 0, hasMore: false };
+    }
+  }
+
+  public deleteRoomGif(id: number): boolean {
+    try {
+      if (!Number.isFinite(id) || id <= 0) return false;
+      const res = this.db.prepare("DELETE FROM room_gifs WHERE id = ?").run(id);
+      return res.changes > 0;
+    } catch (err) {
+      console.error("[db] Error deleting room GIF:", err);
+      return false;
+    }
+  }
+
+  // --- Role Session Persistence ---
+
+  private hashSessionToken(token: string): string {
+    return createHash("sha256").update(token).digest("hex");
+  }
+
+  private tokensEqual(aHex: string, bHex: string): boolean {
+    if (aHex.length !== bHex.length) return false;
+    try {
+      return timingSafeEqual(Buffer.from(aHex, "hex"), Buffer.from(bHex, "hex"));
+    } catch {
+      return false;
+    }
+  }
+
+  public upsertRoleSession(params: {
+    clientId: string;
+    sessionToken: string;
+    role: MemberRole;
+    source: RoleSessionSource;
+    bootId?: string | null;
+    now?: number;
+    ttlMs?: number;
+  }): void {
+    const now = params.now ?? Date.now();
+    const ttlMs = params.ttlMs ?? ROLE_INACTIVITY_TTL_MS;
+    const tokenHash = this.hashSessionToken(params.sessionToken);
+    try {
+      this.db
+        .prepare(
+          `
+          INSERT INTO role_sessions (
+            client_id, session_token_hash, role, source, boot_id,
+            granted_at, last_active_at, expires_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(client_id) DO UPDATE SET
+            session_token_hash = excluded.session_token_hash,
+            role = excluded.role,
+            source = excluded.source,
+            boot_id = excluded.boot_id,
+            granted_at = excluded.granted_at,
+            last_active_at = excluded.last_active_at,
+            expires_at = excluded.expires_at
+        `
+        )
+        .run(
+          params.clientId,
+          tokenHash,
+          params.role,
+          params.source,
+          params.bootId || null,
+          now,
+          now,
+          now + ttlMs
+        );
+    } catch (err) {
+      console.error("[db] Error upserting role session:", err);
+    }
+  }
+
+  public getRoleSession(
+    clientId: string,
+    sessionToken?: string | null,
+    now: number = Date.now()
+  ): { exists: boolean; valid: boolean; tokenMismatch: boolean; session: RoleSessionRecord | null } {
+    try {
+      const row = this.db
+        .prepare("SELECT * FROM role_sessions WHERE client_id = ? LIMIT 1")
+        .get(clientId) as any;
+      if (!row) {
+        return { exists: false, valid: false, tokenMismatch: false, session: null };
+      }
+
+      if (row.expires_at <= now) {
+        this.db.prepare("DELETE FROM role_sessions WHERE client_id = ?").run(clientId);
+        return { exists: false, valid: false, tokenMismatch: false, session: null };
+      }
+
+      if (!sessionToken || typeof sessionToken !== "string") {
+        return { exists: true, valid: false, tokenMismatch: true, session: null };
+      }
+
+      const candidateHash = this.hashSessionToken(sessionToken);
+      if (!this.tokensEqual(candidateHash, row.session_token_hash)) {
+        return { exists: true, valid: false, tokenMismatch: true, session: null };
+      }
+
+      return {
+        exists: true,
+        valid: true,
+        tokenMismatch: false,
+        session: {
+          clientId: row.client_id,
+          role: row.role as MemberRole,
+          source: row.source as RoleSessionSource,
+          bootId: row.boot_id || undefined,
+          grantedAt: row.granted_at,
+          lastActiveAt: row.last_active_at,
+          expiresAt: row.expires_at,
+        },
+      };
+    } catch (err) {
+      console.error("[db] Error reading role session:", err);
+      return { exists: false, valid: false, tokenMismatch: false, session: null };
+    }
+  }
+
+  public touchRoleSession(
+    clientId: string,
+    now: number = Date.now(),
+    ttlMs: number = ROLE_INACTIVITY_TTL_MS
+  ): boolean {
+    try {
+      const res = this.db
+        .prepare(
+          "UPDATE role_sessions SET last_active_at = ?, expires_at = ? WHERE client_id = ? AND expires_at > ?"
+        )
+        .run(now, now + ttlMs, clientId, now);
+      return res.changes > 0;
+    } catch (err) {
+      console.error("[db] Error touching role session:", err);
+      return false;
+    }
+  }
+
+  public deleteRoleSession(clientId: string): boolean {
+    try {
+      const res = this.db.prepare("DELETE FROM role_sessions WHERE client_id = ?").run(clientId);
+      return res.changes > 0;
+    } catch (err) {
+      console.error("[db] Error deleting role session:", err);
+      return false;
+    }
+  }
+
+  public revokeRoleSessionsBySource(source: RoleSessionSource, role?: MemberRole): string[] {
+    try {
+      const rows = (
+        role
+          ? this.db
+              .prepare("SELECT client_id FROM role_sessions WHERE source = ? AND role = ?")
+              .all(source, role)
+          : this.db.prepare("SELECT client_id FROM role_sessions WHERE source = ?").all(source)
+      ) as Array<{ client_id: string }>;
+
+      if (rows.length === 0) return [];
+
+      if (role) {
+        this.db.prepare("DELETE FROM role_sessions WHERE source = ? AND role = ?").run(source, role);
+      } else {
+        this.db.prepare("DELETE FROM role_sessions WHERE source = ?").run(source);
+      }
+
+      return rows.map((r) => r.client_id);
+    } catch (err) {
+      console.error("[db] Error revoking role sessions by source:", err);
+      return [];
+    }
+  }
+
+  public clearAllNonHostRoleSessions(): string[] {
+    try {
+      const rows = this.db
+        .prepare("SELECT client_id FROM role_sessions WHERE role != 'host'")
+        .all() as Array<{ client_id: string }>;
+      if (rows.length === 0) return [];
+      this.db.prepare("DELETE FROM role_sessions WHERE role != 'host'").run();
+      return rows.map((r) => r.client_id);
+    } catch (err) {
+      console.error("[db] Error clearing non-host role sessions:", err);
+      return [];
+    }
+  }
+
+  public pruneExpiredRoleSessions(now: number = Date.now()): string[] {
+    try {
+      const rows = this.db
+        .prepare("SELECT client_id FROM role_sessions WHERE expires_at <= ?")
+        .all(now) as Array<{ client_id: string }>;
+      if (rows.length === 0) return [];
+      this.db.prepare("DELETE FROM role_sessions WHERE expires_at <= ?").run(now);
+      return rows.map((r) => r.client_id);
+    } catch (err) {
+      console.error("[db] Error pruning expired role sessions:", err);
+      return [];
     }
   }
 

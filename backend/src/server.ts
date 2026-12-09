@@ -1,14 +1,14 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 
 // Increase default EventEmitter max listeners limit for pooled TLS/HTTP keep-alive sockets during audio chunk streaming
 EventEmitter.defaultMaxListeners = 100;
-import { getAdminToken, verifyAdminToken } from "./adminToken.ts";
+import { getAdminToken, getServerBootId, verifyAdminToken } from "./adminToken.ts";
+import { APP_VERSION, BUILD_ID, CHANGELOG_ENTRIES } from "./embedded.ts";
 import { getLanIPv4 } from "./lan.ts";
 import { openBrowser } from "./openBrowser.ts";
-import { searchTracks, getRelatedTracks } from "./search/index.ts";
+import { searchTracks, getRelatedTracks, resolveCatalogQuery } from "./search/index.ts";
 import { resolveStreamUrl, invalidateStreamCache, clearAllStreamCache } from "./stream/resolver.ts";
 import { memoryBufferManager } from "./stream/memoryBuffer.ts";
 import { getStaticMap } from "./static.ts";
@@ -16,6 +16,8 @@ import { wsHub, type WsUserData } from "./ws/server.ts";
 import { queueStore } from "./queue/store.ts";
 import { getLyrics } from "./lyrics/index.ts";
 import { jukeboxDb } from "./db.ts";
+import { autoMixService } from "./playlists/autoMixService.ts";
+import { searchGifs, resolveGifUrl } from "./gifs/index.ts";
 import { generateBeatmap } from "./rhythm/beatDetector.ts";
 import { triviaGameManager } from "./trivia/gameManager.ts";
 import { previewPlaylist } from "./trivia/playlistService.ts";
@@ -161,6 +163,25 @@ app.post("/api/lyricbomb/validate", async (c) => {
 });
 
 // API endpoints
+app.get("/api/version", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json({
+    version: APP_VERSION,
+    buildId: BUILD_ID,
+    bootId: getServerBootId(),
+    latestRelease: CHANGELOG_ENTRIES[0] ?? null,
+  });
+});
+
+app.get("/api/changelog", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json({
+    currentVersion: APP_VERSION,
+    buildId: BUILD_ID,
+    releases: CHANGELOG_ENTRIES,
+  });
+});
+
 app.get("/api/whoami", (c) => {
   const lanIp = getLanIPv4();
   const port = process.env.JUKEBOX_PORT || "3000";
@@ -230,11 +251,100 @@ app.get("/api/chat/history", (c) => {
   return c.json(history);
 });
 
+// --- Local-First Room GIF Library & Optional Search API ---
+app.get("/api/gifs/search", async (c) => {
+  const q = c.req.query("q") || "";
+  const sourceParam = (c.req.query("source") || "all") as "all" | "room" | "external";
+  const source = sourceParam === "room" || sourceParam === "external" ? sourceParam : "all";
+  const limit = c.req.query("limit") ? Number(c.req.query("limit")) : 12;
+  const offset = c.req.query("offset") ? Math.max(0, Number(c.req.query("offset")) || 0) : 0;
+
+  const result = await searchGifs({ query: q, source, limit, offset });
+  return c.json(result);
+});
+
+app.post("/api/gifs/resolve", async (c) => {
+  try {
+    const body = (await c.req.json().catch(() => ({}))) as { url?: string; title?: string };
+    const rawUrl = typeof body?.url === "string" ? body.url.trim() : "";
+    if (!rawUrl) {
+      return c.json({ ok: false, error: "URL is required" }, 400);
+    }
+
+    const gif = await resolveGifUrl(rawUrl, typeof body?.title === "string" ? body.title : undefined);
+    if (!gif) {
+      return c.json(
+        {
+          ok: false,
+          error: "Unsupported or invalid GIF link. Try a direct .gif/.webp URL, Giphy link, or Tenor link.",
+        },
+        400
+      );
+    }
+    return c.json({ ok: true, gif });
+  } catch {
+    return c.json({ ok: false, error: "Failed to resolve GIF link" }, 400);
+  }
+});
+
+app.delete("/api/gifs/room/:id", (c) => {
+  const token = c.req.header("Authorization")?.replace("Bearer ", "") || c.req.query("token");
+  if (!token || !verifyAdminToken(token)) {
+    return c.json({ error: "Host authorization required" }, 401);
+  }
+  const id = Number(c.req.param("id"));
+  const deleted = jukeboxDb.deleteRoomGif(id);
+  return c.json({ success: deleted });
+});
+
 app.get("/api/tracks/recent", (c) => {
+  const scope = c.req.query("scope") || "room";
   const clientId = c.req.query("clientId") || undefined;
-  const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") || 30)));
-  const recentTracks = jukeboxDb.getRecentTracks(clientId, limit);
+  const query = c.req.query("q") || undefined;
+  const limit = Math.min(100, Math.max(1, Number(c.req.query("limit") || 40)));
+  const effectiveClientId = scope === "mine" ? clientId || "__none__" : clientId;
+  const recentTracks = jukeboxDb.getRecentTracks({
+    clientId: effectiveClientId,
+    query,
+    limit,
+  });
   return c.json(recentTracks);
+});
+
+app.get("/api/favorites", (c) => {
+  const clientId = c.req.query("clientId") || "";
+  return c.json({
+    personal: clientId ? jukeboxDb.getClientFavorites(clientId, 100) : [],
+    room: jukeboxDb.getRoomFavorites(50),
+  });
+});
+
+app.get("/api/playlists", (c) => {
+  return c.json({
+    customPlaylists: jukeboxDb.listOfficePlaylists(),
+    autoMixes: autoMixService.getAutoGeneratedMixes(),
+  });
+});
+
+app.post("/api/playlists/generate", async (c) => {
+  try {
+    const body = (await c.req.json().catch(() => ({}))) as any;
+    const mode = body?.mode || "mood";
+    const result = await autoMixService.generateMix({
+      mode,
+      query: body?.query,
+      mood: body?.mood,
+      seedTrackId: body?.seedTrackId,
+      seedTitle: body?.seedTitle,
+      seedArtist: body?.seedArtist,
+      clientId: body?.clientId,
+      targetCount: body?.targetCount,
+    });
+    return c.json(result);
+  } catch (err: any) {
+    console.error("[playlists] generate error:", err);
+    return c.json({ error: err?.message || "Failed to generate mix" }, 500);
+  }
 });
 
 app.get("/api/tracks/related", async (c) => {
@@ -252,6 +362,16 @@ app.get("/api/search", async (c) => {
   }
   const results = await searchTracks(q, provider, c.req.raw.signal);
   return c.json(results);
+});
+
+app.get("/api/catalog/resolve", async (c) => {
+  const q = c.req.query("q") || "";
+  const provider = (c.req.query("p") || "yt_music") as SearchFilterProvider;
+  if (!q.trim() || c.req.raw.signal.aborted) {
+    return c.json({ mode: "search", tracks: [] });
+  }
+  const resolved = await resolveCatalogQuery(q, provider, c.req.raw.signal);
+  return c.json(resolved);
 });
 
 // --- Rhythm Game & Leaderboard API ---
@@ -579,26 +699,27 @@ const server = Bun.serve<WsUserData>({
       const token = url.searchParams.get("token");
       const isAdmin = token ? verifyAdminToken(token) : false;
       const requestedClientId = url.searchParams.get("clientId")?.trim();
+      const rawSessionToken = url.searchParams.get("sessionToken")?.trim();
       const requestedNickname = url.searchParams.get("nickname")?.trim();
 
-      // Validate clientId format: alphanumeric, dashes, underscores, length 4..64
-      const validClientId =
-        requestedClientId && /^[a-zA-Z0-9_-]{4,64}$/.test(requestedClientId)
-          ? requestedClientId
-          : (isAdmin ? "host_dj" : `c_${randomUUID().slice(0, 12)}`);
-
-      const initialNickname = requestedNickname
-        ? requestedNickname.slice(0, 30)
-        : (isAdmin ? "Host DJ 🎧" : "Anonymous");
+      const resolvedIdentity = wsHub.resolveWsUpgradeIdentity({
+        requestedClientId,
+        rawSessionToken,
+        isAdmin,
+        requestedNickname,
+      });
 
       const upgraded = server.upgrade(req, {
         data: {
-          id: validClientId,
+          id: resolvedIdentity.id,
           ip: clientIp,
-          nickname: initialNickname,
-          role: isAdmin ? "host" : "member",
-          isAdmin,
+          nickname: resolvedIdentity.nickname,
+          role: resolvedIdentity.role,
+          roleSource: resolvedIdentity.roleSource,
+          sessionToken: resolvedIdentity.sessionToken,
+          isAdmin: resolvedIdentity.isAdmin,
           connectedAt: Date.now(),
+          lastActiveAt: resolvedIdentity.lastActiveAt,
         },
       });
       if (upgraded) return undefined;
