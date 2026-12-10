@@ -14,6 +14,7 @@ const isExpanded = ref(false);
 
 const voiceStage = computed(() => jukeboxClient.voiceStage.value);
 const speakers = computed(() => voiceStage.value.speakers);
+const listeners = computed(() => voiceStage.value.listeners || []);
 const isHostOrDj = computed(() => props.myRole === "host" || props.myRole === "dj" || jukeboxClient.isAdmin.value);
 const shouldShowExpanded = computed(() => isExpanded.value || speakers.value.length > 0 || stageVoice.isOnStage.value);
 
@@ -65,6 +66,14 @@ function kickSpeaker(targetClientId: string) {
           :class="speakers.length > 0 ? 'text-[#d4ff00] border-[#d4ff00]/45' : 'text-[#9ba3b8]'"
         >
           {{ speakers.length }}/{{ voiceStage.maxSpeakers }} LIVE
+        </span>
+        <span
+          v-if="listeners.length > 0"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#00f0ff]/15 border border-[#00f0ff]/45 text-[9px] font-mono font-bold text-[#00f0ff] tabular-nums"
+          :title="`${listeners.length} listening to Stage Mic`"
+        >
+          <UiIcon name="headphones" :size="9" />
+          <span>{{ listeners.length }}</span>
         </span>
         <span v-if="voiceStage.locked" class="text-[#ffb800]" title="Stage locked by Host/DJ">
           <UiIcon name="lock" :size="11" />
@@ -155,6 +164,52 @@ function kickSpeaker(targetClientId: string) {
 
       <p v-else class="text-[10px] font-mono text-[#6c748a]">
         No one is on the mic yet. Tap <span class="text-[#d4ff00]">Mic ON</span> for quick voice shoutouts or karaoke (P2P, zero server bandwidth).
+      </p>
+
+      <!-- Live Stage Listener List -->
+      <div v-if="listeners.length > 0" class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[9px] font-mono font-bold uppercase tracking-wider text-[#00f0ff] inline-flex items-center gap-1 mr-0.5">
+          <UiIcon name="headphones" :size="10" />
+          <span>Listening ({{ listeners.length }})</span>
+        </span>
+        <div
+          v-for="l in listeners"
+          :key="l.clientId"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono"
+          :class="
+            l.clientId === currentClientId
+              ? 'bg-[#00f0ff]/15 border-[#00f0ff]/60 text-[#00f0ff]'
+              : 'bg-[#090b10] border-white/15 text-[#cbd5e1]'
+          "
+        >
+          <span
+            v-if="l.role === 'host'"
+            class="text-[#ffb800] font-bold text-[8px] uppercase"
+            title="Host"
+          >
+            HOST
+          </span>
+          <span
+            v-else-if="l.role === 'dj'"
+            class="text-[#00f0ff] font-bold text-[8px] uppercase"
+            title="DJ"
+          >
+            DJ
+          </span>
+          <span
+            v-else-if="l.role === 'vip'"
+            class="text-[#d4ff00] font-bold text-[8px] uppercase"
+            title="VIP"
+          >
+            VIP
+          </span>
+          <span class="truncate max-w-[110px]">
+            {{ l.clientId === currentClientId ? `${l.nickname} (You)` : l.nickname }}
+          </span>
+        </div>
+      </div>
+      <p v-else-if="speakers.length > 0" class="text-[10px] font-mono text-[#6c748a]">
+        0 listening right now — tap <span class="text-[#00f0ff]">Listen</span> to tune in.
       </p>
 
       <!-- Secondary Controls Row -->

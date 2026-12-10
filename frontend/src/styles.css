@@ -133,6 +133,32 @@ body {
   transition: all var(--transition-fast);
 }
 
+.zz-channel-dock {
+  background: #0d1018;
+  border: 1.5px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  padding: 4px;
+  box-shadow: 3px 3px 0px #000000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-pulse,
+  .animate-bounce,
+  .animate-ping,
+  .animate-spin {
+    animation: none !important;
+  }
+}
+
 .zz-tag {
   display: inline-flex;
   align-items: center;

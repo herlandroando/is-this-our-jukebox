@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
-import type { MemberRole, QueueTrack, TriviaGameState, VibeCheckState } from "../../../shared/types.ts";
+import type { MemberRole, QueueTrack, StatsTimeframe, TriviaGameState, VibeCheckState } from "../../../shared/types.ts";
 import type { HeadphoneSyncStatus } from "../../../shared/useHeadphoneAudio.ts";
 import MobileHeader from "./MobileHeader.vue";
-import MobileDjDeck from "./MobileDjDeck.vue";
 import MobileQueueSection from "./MobileQueueSection.vue";
 import CatalogView, { type CatalogLibrarySection } from "../../CatalogView.vue";
 import LyricsView from "../../LyricsView.vue";
@@ -75,12 +74,20 @@ const emit = defineEmits<{
   (e: "removeTrack", queueId: string): void;
   (e: "openRhythmModal"): void;
   (e: "openLeaderboardModal"): void;
+  (e: "openChartsModal"): void;
+  (e: "openWrapped", timeframe?: StatsTimeframe): void;
   (e: "openTriviaModal"): void;
   (e: "openLyricBombModal"): void;
   (e: "openBeatSprinterModal"): void;
-  (e: "openGameHub"): void;
   (e: "openMembers"): void;
 }>();
+
+const hasActiveArcadeGame = computed(() => {
+  const t = props.triviaState?.status;
+  const lb = jukeboxClient.lyricBombState.value?.status;
+  const bs = jukeboxClient.beatSprinterState.value?.status;
+  return Boolean((t && t !== "idle") || (lb && lb !== "idle") || (bs && bs !== "idle"));
+});
 
 const {
   onTabSwitch,
@@ -162,14 +169,6 @@ const progressPercent = computed(() => {
   if (!props.duration || props.duration <= 0) return 0;
   return Math.min(100, Math.max(0, (props.currentTime / props.duration) * 100));
 });
-
-const canDirectSkip = computed(() => {
-  if (props.isHost) return true;
-  if (props.myRole !== "dj" || !props.nowPlaying) return false;
-  const ownerId = props.nowPlaying.requestedByClientId || props.nowPlaying.voters?.[0]?.clientId;
-  const isAuto = ownerId === "auto-dj" || props.nowPlaying.requestedBy === "Auto-DJ 🎧";
-  return isAuto || (Boolean(ownerId) && ownerId === props.currentClientId);
-});
 </script>
 
 <template>
@@ -181,11 +180,12 @@ const canDirectSkip = computed(() => {
       :nickname="nickname"
       :activeListeners="activeListeners"
       :headphoneCount="headphoneCount"
-      :queueCount="queue.length"
+      :activeTab="currentTab"
+      :hasLiveArcade="hasActiveArcadeGame"
       @openPasscodeModal="emit('openPasscodeModal')"
       @updateNickname="emit('updateNickname', $event)"
-      @openChat="selectMobileTab('chat')"
-      @openGameHub="selectMobileTab('games')"
+      @openArcade="selectMobileTab('games')"
+      @openChartsModal="emit('openChartsModal')"
       @openMembers="emit('openMembers')"
     />
 
@@ -217,9 +217,11 @@ const canDirectSkip = computed(() => {
           ></span>
         </button>
 
-        <!-- Track Info -->
-        <div
-          class="flex-1 min-w-0 flex flex-col cursor-pointer"
+        <!-- Track Info (Tap to open Stage) -->
+        <button
+          type="button"
+          class="flex-1 min-w-0 flex flex-col text-left cursor-pointer group"
+          title="Open Juke-chan Stage & Full Player"
           @click="selectMobileTab('stage')"
         >
           <div class="flex items-center gap-1.5 min-w-0">
@@ -230,10 +232,11 @@ const canDirectSkip = computed(() => {
               {{ nowPlaying ? nowPlaying.title : "Radio Standby" }}
             </span>
           </div>
-          <span class="text-[10px] text-[#00f0ff] truncate">
-            {{ nowPlaying?.artist || "Tap to open Stage & Juke-chan" }}
+          <span class="text-[10px] text-[#00f0ff] truncate flex items-center gap-1">
+            <span class="truncate">{{ nowPlaying?.artist || "Tap to open Stage & Juke-chan" }}</span>
+            <UiIcon name="chevron-right" :size="10" class="shrink-0 opacity-70" />
           </span>
-        </div>
+        </button>
 
         <!-- 1-Tap Anonymous Vibe Check Button -->
         <button
@@ -245,7 +248,7 @@ const canDirectSkip = computed(() => {
               ? 'bg-[#00f0ff] text-[#090b10] border-white'
               : 'bg-[#161a25] text-[#00f0ff] border-[#00f0ff]/40'
           "
-          title="Vibe Check Anonim (vote ganti lagu)"
+          title="Anonymous Vibe Check (vote to skip)"
           @click="emit('toggleVibeCheck')"
         >
           <UiIcon name="zap" :size="11" />
@@ -265,15 +268,6 @@ const canDirectSkip = computed(() => {
         >
           <UiIcon name="headphones" :size="12" />
           <span>{{ isTunedIn ? "ON" : "TUNE" }}</span>
-        </button>
-
-        <!-- Expand Stage Button -->
-        <button
-          type="button"
-          class="h-8 px-2 rounded-lg bg-[#161a25] border border-white/20 text-white font-display font-bold text-[10px] uppercase flex items-center gap-1 shrink-0 cursor-pointer active:scale-95"
-          @click="selectMobileTab('stage')"
-        >
-          <UiIcon name="tv" :size="12" />
         </button>
       </div>
 
@@ -349,7 +343,6 @@ const canDirectSkip = computed(() => {
           :driftMs="driftMs"
           :allowRemoteAudio="allowRemoteAudio"
           @toggleFavorite="emit('toggleFavorite')"
-          @openLyrics="selectMobileTab('lyrics')"
           @seek="emit('seek', $event)"
           @lockedSeekClick="emit('lockedSeekClick')"
           @togglePlay="emit('togglePlay')"
@@ -365,23 +358,7 @@ const canDirectSkip = computed(() => {
           @toggleNormalization="emit('toggleNormalization')"
         />
 
-        <MobileDjDeck
-          v-if="isDjOrHost && nowPlaying"
-          :isPlaying="isPlaying"
-          :karaokeEnabled="karaokeEnabled"
-          :karaokeLevel="karaokeLevel"
-          :volume="volume"
-          :canDirectSkip="canDirectSkip"
-          :vibeCheck="vibeCheck"
-          :hasVibeCheckVoted="hasVibeCheckVoted"
-          @togglePlay="emit('togglePlay')"
-          @skip="emit('skip')"
-          @toggleKaraoke="handleToggleKaraoke"
-          @setKaraokeLevel="emit('setKaraokeLevel', $event)"
-          @updateVolume="emit('updateVolume', $event)"
-        />
-
-        <ReactionDock :compact="true" class="w-full" @openChat="selectMobileTab('chat')" />
+        <ReactionDock :compact="true" class="w-full" />
       </div>
 
       <!-- TAB 4: LYRICS -->
@@ -395,8 +372,8 @@ const canDirectSkip = computed(() => {
           :canSeek="Boolean(isHost)"
           :karaokeEnabled="karaokeEnabled"
           :karaokeLevel="karaokeLevel"
+          :hideTransportFooter="false"
           @seek="emit('seek', $event)"
-          @back="selectMobileTab('queue')"
         />
       </div>
 
@@ -407,6 +384,7 @@ const canDirectSkip = computed(() => {
           :currentClientId="currentClientId"
           :myRole="myRole"
           :nickname="nickname"
+          @openWrapped="emit('openWrapped', $event)"
         />
       </div>
 

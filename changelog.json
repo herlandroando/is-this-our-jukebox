@@ -1,5 +1,29 @@
 [
   {
+    "version": "2.3.0",
+    "date": "2026-12-09",
+    "title": "Office Charts, Wrapped & Unified Hall of Fame",
+    "summary": "Live Office Top Charts, DJ Rankings & Superlatives, Unified Arcade Hall of Fame across all party games, and an interactive 6-slide Juke-chan Office Wrapped with PNG poster export.",
+    "highlights": [
+      {
+        "category": "feature",
+        "text": "Office Charts & Broadcast Telemetry: Browse Top Songs & Top Artists across Today, 7D, 30D, or All-Time with 1-tap Queue, Favorite, + Playlist, Queue Top 10, 24h peak-hour pulse, and 4-Mood DNA."
+      },
+      {
+        "category": "feature",
+        "text": "DJ Rankings & Office Superlatives: Earn DJ Score from plays, upvotes, and live crowd reactions (with Vibe-Check skip penalties) and unlock titles like Aux Legend, Crowd Pleaser, and Mood Commander."
+      },
+      {
+        "category": "feature",
+        "text": "Unified Arcade Hall of Fame: Song Guess, Lyric Bomb, and Beat Sprinter matches now persist in SQLite with Trophy Points (+3/+2/+1 for 2+ player podiums) alongside per-game filters."
+      },
+      {
+        "category": "feature",
+        "text": "Interactive Office Wrapped: Explore a 6-slide story deck narrated by Juke-chan, download a 1080x1350 Broadcast Poster PNG, or share the recap card directly into Room Chat."
+      }
+    ]
+  },
+  {
     "version": "2.2.0",
     "date": "2026-12-09",
     "title": "Live Stage Mic, Rich Chat Media & Playlist Import",

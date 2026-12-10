@@ -6,19 +6,27 @@ import { jukeboxClient } from "../shared/ws.ts";
 import SeekBar from "./SeekBar.vue";
 import UiIcon from "./UiIcon.vue";
 
-const props = defineProps<{
-  track: QueueTrack | null;
-  currentTime: number;
-  duration: number;
-  isPlaying: boolean;
-  canSeek?: boolean;
-  karaokeEnabled?: boolean;
-  karaokeLevel?: number;
-}>();
+const props = withDefaults(
+  defineProps<{
+    track: QueueTrack | null;
+    currentTime: number;
+    duration: number;
+    isPlaying: boolean;
+    canSeek?: boolean;
+    karaokeEnabled?: boolean;
+    karaokeLevel?: number;
+    hideTransportFooter?: boolean;
+  }>(),
+  {
+    canSeek: false,
+    karaokeEnabled: false,
+    karaokeLevel: 90,
+    hideTransportFooter: false,
+  }
+);
 
 const emit = defineEmits<{
   (e: "seek", time: number): void;
-  (e: "back"): void;
 }>();
 
 const lyricsData = ref<LyricsData | null>(null);
@@ -195,29 +203,18 @@ onBeforeUnmount(() => {
 
     <!-- Lyrics Top Navigation Header -->
     <header class="relative z-10 shrink-0 px-4 py-3 sm:px-5 border-b border-white/12 flex items-center justify-between gap-3 backdrop-blur-md bg-[#11141d]/90">
-      <div class="flex items-center gap-3 min-w-0">
-        <button
-          class="w-8 h-8 rounded-lg bg-[#161a25] border border-white/20 flex items-center justify-center text-[#9ba3b8] hover:text-[#d4ff00] hover:border-[#d4ff00] shrink-0 active:scale-90 transition-all cursor-pointer"
-          title="Back to Queue"
-          aria-label="Back to Queue"
-          @click="emit('back')"
-        >
-          <UiIcon name="list-music" :size="15" />
-        </button>
-
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-lg overflow-hidden bg-[#090b10] shrink-0 border border-white/20">
-            <img v-if="track?.thumbnail" :src="track.thumbnail" class="w-full h-full object-cover" alt="" />
-            <div v-else class="w-full h-full flex items-center justify-center text-[#6c748a]">
-              <UiIcon name="disc" :size="16" />
-            </div>
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-lg overflow-hidden bg-[#090b10] shrink-0 border border-white/20">
+          <img v-if="track?.thumbnail" :src="track.thumbnail" class="w-full h-full object-cover" alt="" />
+          <div v-else class="w-full h-full flex items-center justify-center text-[#6c748a]">
+            <UiIcon name="disc" :size="16" />
           </div>
-          <div class="flex flex-col min-w-0">
-            <h3 class="font-display text-xs sm:text-sm font-bold text-white truncate" :title="track?.title">
-              {{ track?.title || "No Track Playing" }}
-            </h3>
-            <p class="text-[11px] text-[#00f0ff] truncate font-medium">{{ track?.artist || "Office Speakers" }}</p>
-          </div>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <h3 class="font-display text-xs sm:text-sm font-bold text-white truncate" :title="track?.title">
+            {{ track?.title || "No Track Playing" }}
+          </h3>
+          <p class="text-[11px] text-[#00f0ff] truncate font-medium">{{ track?.artist || "Office Speakers" }}</p>
         </div>
       </div>
 
@@ -317,8 +314,11 @@ onBeforeUnmount(() => {
       </div>
     </main>
 
-    <!-- Embedded Bottom Controls & Scrubber -->
-    <footer class="relative z-10 shrink-0 p-4 border-t border-white/12 backdrop-blur-xl bg-[#11141d]/95 flex flex-col gap-3">
+    <!-- Embedded Bottom Controls & Scrubber (Mobile / Standalone only) -->
+    <footer
+      v-if="!hideTransportFooter"
+      class="relative z-10 shrink-0 p-4 border-t border-white/12 backdrop-blur-xl bg-[#11141d]/95 flex flex-col gap-3"
+    >
       <SeekBar
         :currentTime="currentTime"
         :duration="duration || track?.duration || 0"

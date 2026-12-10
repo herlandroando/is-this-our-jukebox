@@ -11,8 +11,6 @@ import UiIcon from "../../UiIcon.vue";
 const props = defineProps<{
   queue: QueueTrack[];
   nickname?: string;
-  activeListeners: number;
-  headphoneCount: number;
   myRole: MemberRole;
   currentClientId: string;
 }>();
@@ -23,7 +21,6 @@ const emit = defineEmits<{
   (e: "upvote", queueId: string): void;
   (e: "removeVote", queueId: string): void;
   (e: "removeTrack", queueId: string): void;
-  (e: "openMembers"): void;
 }>();
 
 const { favorites } = useFavorites();
@@ -69,63 +66,16 @@ function quickQueueTrack(track: SearchResult) {
 </script>
 
 <template>
-  <div class="desktop-queue-section flex flex-col gap-4">
-    <!-- Search CTA Bar -->
-    <button
-      class="w-full h-11 px-3.5 rounded-xl bg-[#090b10] hover:bg-[#161a25] border-2 border-white/15 hover:border-[#d4ff00] flex items-center justify-between text-sm text-[#9ba3b8] transition-all cursor-pointer active:scale-[0.99] group"
-      title="Search songs, artists, or browse music catalog"
-      @click="emit('openCatalog', '')"
-    >
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-7 h-7 rounded-lg bg-[#d4ff00] text-[#090b10] flex items-center justify-center shrink-0">
-          <UiIcon name="search" :size="14" :strokeWidth="2.4" />
-        </div>
-        <span class="font-medium truncate text-[#9ba3b8] group-hover:text-white transition-colors">
-          Search songs, artists, or paste a YouTube link...
-        </span>
-      </div>
-
-      <span class="px-2.5 py-1 rounded-md text-[11px] font-display font-bold uppercase tracking-wider text-[#090b10] bg-[#00f0ff] flex items-center gap-1 shrink-0">
-        <UiIcon name="sparkles" :size="12" />
-        <span>Catalog</span>
-      </span>
-    </button>
-
+  <div class="desktop-queue-section flex flex-col gap-3">
     <!-- Live Democratic Queue -->
     <section id="desktop-queue" class="flex flex-col gap-3">
-      <div class="flex items-center justify-between px-1">
-        <div class="flex items-center gap-2">
-          <div class="w-7 h-7 rounded-lg bg-[#d4ff00]/15 border border-[#d4ff00]/40 flex items-center justify-center text-[#d4ff00]">
-            <UiIcon name="list-music" :size="15" />
-          </div>
-          <div class="flex items-center gap-2">
-            <h3 class="font-display text-sm sm:text-base font-bold uppercase tracking-wide text-white flex items-center gap-2">
-              <span>Queue Playlist</span>
-              <span class="text-xs font-mono font-bold tabular-nums px-2 py-0.5 rounded bg-[#161a25] text-[#d4ff00] border border-[#d4ff00]/35">
-                {{ queue.length }}
-              </span>
-            </h3>
-            <span class="text-[9px] font-mono text-[#6c748a] uppercase tracking-widest hidden sm:inline">VOTED ORDER</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          class="px-2.5 py-1 rounded-lg bg-[#161a25] hover:bg-[#1e2433] border border-white/20 hover:border-[#00f0ff] flex items-center gap-1.5 text-xs font-medium text-white transition-all cursor-pointer active:scale-95"
-          title="View who is online in the room"
-          @click="emit('openMembers')"
-        >
-          <UiIcon name="users" :size="12" class="text-[#10b981]" />
-          <span class="tabular-nums font-mono font-bold">{{ activeListeners }} online</span>
-          <span
-            v-if="headphoneCount > 0"
-            class="px-1.5 py-0.2 rounded bg-[#00f0ff] text-[#090b10] font-mono text-[10px] font-black uppercase flex items-center gap-1 ml-0.5"
-            :title="`${headphoneCount} listening via Self Speaker / Headphones`"
-          >
-            <UiIcon name="headphones" :size="10" />
-            <span>{{ headphoneCount }} SELF SPEAKER</span>
-          </span>
-        </button>
+      <div v-if="queue.length > 0" class="flex items-center justify-between px-1">
+        <span class="text-[10px] font-mono text-[#9ba3b8] uppercase tracking-wider">
+          Highest votes spin next • Fair Turn active
+        </span>
+        <span class="text-[10px] font-mono text-[#00f0ff] font-bold uppercase tracking-wider">
+          ▲ Tap to Vote
+        </span>
       </div>
 
       <!-- Empty State -->

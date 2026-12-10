@@ -7,6 +7,30 @@ export const MAX_VOICE_DURATION_SEC = 22;
 const IMAGE_DATA_URL_RE = /^data:(image\/(?:webp|jpeg|jpg|png));base64,([A-Za-z0-9+/=]+)$/;
 const AUDIO_DATA_URL_RE = /^data:(audio\/(?:webm|ogg|mp4|mpeg|wav)(?:;[a-zA-Z0-9=._-]+)*);base64,([A-Za-z0-9+/=]+)$/;
 
+const IMAGE_MIME_TO_EXT: Record<string, string> = {
+  "image/webp": "webp",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+};
+
+const AUDIO_MIME_TO_EXT: Record<string, string> = {
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/mp4": "m4a",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+};
+
+function imageExtFromMime(mimeType: string): string {
+  return IMAGE_MIME_TO_EXT[mimeType.toLowerCase()] || "webp";
+}
+
+function audioExtFromMime(mimeType: string): string {
+  const base = mimeType.split(";")[0]?.trim().toLowerCase() || "";
+  return AUDIO_MIME_TO_EXT[base] || "webm";
+}
+
 function decodeBase64ByteLength(b64: string): number {
   if (!b64 || b64.length % 4 === 1) return -1;
   let padding = 0;
@@ -22,7 +46,13 @@ function clampDimension(val: unknown): number | undefined {
 }
 
 export type EphemeralImageValidationResult =
-  | { ok: true; persisted: ChatEphemeralImageMetadata; live: ChatEphemeralImageMetadata }
+  | {
+      ok: true;
+      persisted: ChatEphemeralImageMetadata;
+      live: ChatEphemeralImageMetadata;
+      bytes: Uint8Array;
+      ext: string;
+    }
   | { ok: false; error: string };
 
 export function validateEphemeralImage(input: {
@@ -42,7 +72,15 @@ export function validateEphemeralImage(input: {
 
   const mimeType = match[1].toLowerCase();
   const b64 = match[2];
-  const sizeBytes = decodeBase64ByteLength(b64);
+  const declaredBytes = decodeBase64ByteLength(b64);
+  if (declaredBytes <= 0 || declaredBytes > MAX_EPHEMERAL_IMAGE_BYTES) {
+    return {
+      ok: false,
+      error: `Photo is too large (${Math.round(declaredBytes / 1024)} KB). Max allowed is ${Math.round(MAX_EPHEMERAL_IMAGE_BYTES / 1024)} KB.`,
+    };
+  }
+  const bytes = new Uint8Array(Buffer.from(b64, "base64"));
+  const sizeBytes = bytes.byteLength;
   if (sizeBytes <= 0 || sizeBytes > MAX_EPHEMERAL_IMAGE_BYTES) {
     return {
       ok: false,
@@ -67,11 +105,17 @@ export function validateEphemeralImage(input: {
     dataUrl: raw,
   };
 
-  return { ok: true, persisted, live };
+  return { ok: true, persisted, live, bytes, ext: imageExtFromMime(mimeType) };
 }
 
 export type EphemeralVoiceValidationResult =
-  | { ok: true; persisted: ChatEphemeralVoiceMetadata; live: ChatEphemeralVoiceMetadata }
+  | {
+      ok: true;
+      persisted: ChatEphemeralVoiceMetadata;
+      live: ChatEphemeralVoiceMetadata;
+      bytes: Uint8Array;
+      ext: string;
+    }
   | { ok: false; error: string };
 
 export function validateEphemeralVoice(input: {
@@ -91,7 +135,15 @@ export function validateEphemeralVoice(input: {
 
   const mimeType = match[1].toLowerCase();
   const b64 = match[2];
-  const sizeBytes = decodeBase64ByteLength(b64);
+  const declaredBytes = decodeBase64ByteLength(b64);
+  if (declaredBytes <= 0 || declaredBytes > MAX_EPHEMERAL_VOICE_BYTES) {
+    return {
+      ok: false,
+      error: `Voice note is too large (${Math.round(declaredBytes / 1024)} KB). Max allowed is ${Math.round(MAX_EPHEMERAL_VOICE_BYTES / 1024)} KB.`,
+    };
+  }
+  const bytes = new Uint8Array(Buffer.from(b64, "base64"));
+  const sizeBytes = bytes.byteLength;
   if (sizeBytes <= 0 || sizeBytes > MAX_EPHEMERAL_VOICE_BYTES) {
     return {
       ok: false,
@@ -132,5 +184,5 @@ export function validateEphemeralVoice(input: {
     dataUrl: raw,
   };
 
-  return { ok: true, persisted, live };
+  return { ok: true, persisted, live, bytes, ext: audioExtFromMime(mimeType) };
 }

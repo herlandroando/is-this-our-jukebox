@@ -1,20 +1,43 @@
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount } from "vue";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
 import type { ChatEphemeralVoiceMetadata } from "../../shared/types.ts";
 import UiIcon from "../UiIcon.vue";
 
 const props = defineProps<{
   voice: ChatEphemeralVoiceMetadata;
   isOwn?: boolean;
+  nowMs?: number;
 }>();
 
 const isPlaying = ref(false);
 const currentTime = ref(0);
 const totalDuration = ref(Math.max(0.3, props.voice.durationSec || 1));
+const loadError = ref(false);
 
 let audioEl: HTMLAudioElement | null = null;
 
-const isExpired = computed(() => !props.voice.dataUrl || Boolean(props.voice.expired));
+const audioSrc = computed(() => props.voice.mediaUrl || props.voice.dataUrl || "");
+
+const isExpired = computed(() => {
+  if (!audioSrc.value || Boolean(props.voice.expired) || loadError.value) return true;
+  if (typeof props.voice.expiresAt === "number") {
+    const now = props.nowMs ?? Date.now();
+    if (props.voice.expiresAt <= now) return true;
+  }
+  return false;
+});
+
+const ttlBadge = computed(() => {
+  if (typeof props.voice.expiresAt !== "number") return "LIVE";
+  const diffMs = props.voice.expiresAt - (props.nowMs ?? Date.now());
+  if (diffMs <= 0) return "Expired";
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return "<1m left";
+  if (mins < 60) return `${mins}m left`;
+  const hours = Math.round(diffMs / 3_600_000);
+  if (hours < 48) return `${hours}h left`;
+  return `${Math.round(hours / 24)}d left`;
+});
 
 const bars = computed(() => {
   if (Array.isArray(props.voice.peaks) && props.voice.peaks.length > 0) {
@@ -35,9 +58,24 @@ function formatSec(sec: number): string {
   return `${m}:${String(rem).padStart(2, "0")}`;
 }
 
+function cleanupAudio() {
+  if (audioEl) {
+    audioEl.pause();
+    audioEl.src = "";
+    audioEl = null;
+  }
+  isPlaying.value = false;
+}
+
+watch(isExpired, (expired) => {
+  if (expired) {
+    cleanupAudio();
+  }
+});
+
 function ensureAudio() {
-  if (audioEl || !props.voice.dataUrl) return;
-  audioEl = new Audio(props.voice.dataUrl);
+  if (audioEl || !audioSrc.value) return;
+  audioEl = new Audio(audioSrc.value);
   audioEl.addEventListener("loadedmetadata", () => {
     if (audioEl && Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
       totalDuration.value = audioEl.duration;
@@ -57,6 +95,10 @@ function ensureAudio() {
   });
   audioEl.addEventListener("play", () => {
     isPlaying.value = true;
+  });
+  audioEl.addEventListener("error", () => {
+    loadError.value = true;
+    cleanupAudio();
   });
 }
 
@@ -81,11 +123,7 @@ function seekToBar(index: number) {
 }
 
 onBeforeUnmount(() => {
-  if (audioEl) {
-    audioEl.pause();
-    audioEl.src = "";
-    audioEl = null;
-  }
+  cleanupAudio();
 });
 </script>
 
@@ -152,9 +190,17 @@ onBeforeUnmount(() => {
         <span>{{ formatSec(isPlaying ? currentTime : totalDuration) }}</span>
         <span
           class="px-1 rounded text-[8px] font-bold uppercase tracking-wider"
-          :class="isOwn ? 'bg-[#090b10]/15' : 'bg-[#ff3366]/20 text-[#ff3366]'"
+          :class="
+            voice.expiresAt
+              ? isOwn
+                ? 'bg-[#090b10]/15 text-[#090b10]'
+                : 'bg-[#00f0ff]/15 text-[#00f0ff]'
+              : isOwn
+                ? 'bg-[#090b10]/15'
+                : 'bg-[#ff3366]/20 text-[#ff3366]'
+          "
         >
-          LIVE
+          {{ ttlBadge }}
         </span>
       </div>
     </div>

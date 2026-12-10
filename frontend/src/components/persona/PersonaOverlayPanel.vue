@@ -19,7 +19,7 @@ const props = withDefaults(
     badge: undefined,
     color: "lime",
     closeLabel: "TV FOCUS",
-    hideClose: false,
+    hideClose: true,
     closeOnEsc: false,
   }
 );
@@ -46,7 +46,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="zz-overlay-panel relative w-full h-full flex flex-col min-h-0 select-none bg-[#11141d] border-2 border-white/18 rounded-xl shadow-[5px_5px_0px_#000000] overflow-hidden">
     <!-- Tactical Console Header -->
-    <div class="relative z-20 flex items-center justify-between gap-3 px-4 py-3 bg-[#0d1018] border-b border-white/12 shrink-0">
+    <div class="relative z-20 flex items-center justify-between gap-3 px-4 py-2.5 bg-[#0d1018] border-b border-white/12 shrink-0">
       <div class="flex items-center gap-3 min-w-0">
         <div
           class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border"
@@ -80,17 +80,20 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <button
-        v-if="!hideClose"
-        type="button"
-        class="shrink-0 h-8 px-2.5 bg-[#161a25] hover:bg-[#d4ff00] text-[#f4f6fb] hover:text-[#090b10] border border-white/25 hover:border-white rounded-md font-display font-bold text-[11px] uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
-        title="Switch to Stage Focus Mode"
-        aria-label="Switch to Stage Focus Mode"
-        @click="emit('close')"
-      >
-        <UiIcon name="tv" :size="13" />
-        <span class="hidden sm:inline">{{ closeLabel }}</span>
-      </button>
+      <div class="flex items-center gap-2 shrink-0">
+        <slot name="actions" />
+        <button
+          v-if="!hideClose"
+          type="button"
+          class="shrink-0 h-8 px-2.5 bg-[#161a25] hover:bg-[#d4ff00] text-[#f4f6fb] hover:text-[#090b10] border border-white/25 hover:border-white rounded-md font-display font-bold text-[11px] uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+          title="Switch to Stage Focus Mode"
+          aria-label="Switch to Stage Focus Mode"
+          @click="emit('close')"
+        >
+          <UiIcon name="tv" :size="13" />
+          <span class="hidden sm:inline">{{ closeLabel }}</span>
+        </button>
+      </div>
     </div>
 
     <!-- Main Content Stage -->

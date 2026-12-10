@@ -10,6 +10,7 @@ const props = withDefaults(
     active?: boolean;
     badge?: string | number;
     badgeVariant?: "default" | "alert" | "cyan" | "lime";
+    liveDot?: boolean;
     shortcut?: string;
     size?: "sm" | "md" | "lg";
     compactTab?: boolean;
@@ -21,6 +22,7 @@ const props = withDefaults(
     active: false,
     badge: undefined,
     badgeVariant: "default",
+    liveDot: false,
     shortcut: "",
     size: "md",
     compactTab: false,
@@ -35,19 +37,22 @@ const emit = defineEmits<{
 <template>
   <button
     type="button"
-    class="zz-command-tab group relative text-left select-none transition-all duration-150 cursor-pointer border-2 rounded-lg overflow-hidden"
+    class="zz-command-tab group relative text-left select-none transition-all duration-150 cursor-pointer rounded-lg overflow-hidden"
     :aria-label="label"
     :aria-pressed="active"
     :class="[
+      compactTab ? 'border' : 'border-2',
       active
         ? color === 'cyan'
-          ? 'bg-[#00f0ff] text-[#090b10] border-white shadow-[3px_3px_0px_#000000]'
+          ? 'bg-[#00f0ff] text-[#090b10] border-white shadow-[2px_2px_0px_#000000]'
           : color === 'red'
-          ? 'bg-[#ff3366] text-white border-white shadow-[3px_3px_0px_#000000]'
-          : 'bg-[#d4ff00] text-[#090b10] border-white shadow-[3px_3px_0px_#000000]'
+          ? 'bg-[#ff3366] text-white border-white shadow-[2px_2px_0px_#000000]'
+          : 'bg-[#d4ff00] text-[#090b10] border-white shadow-[2px_2px_0px_#000000]'
+        : compactTab
+        ? 'bg-transparent text-[#cbd5e1] border-transparent hover:bg-white/6 hover:border-white/15 hover:text-white'
         : 'bg-[#11141d] text-[#f4f6fb] border-white/15 hover:border-white/45 hover:bg-[#171b26] shadow-[2px_2px_0px_#000000]',
       compactTab
-        ? 'h-9 px-2.5 text-[11px] shrink-0'
+        ? 'h-8 px-2.5 text-[11px] shrink-0'
         : size === 'sm'
         ? 'h-9 px-3 text-xs'
         : size === 'lg'
@@ -66,10 +71,10 @@ const emit = defineEmits<{
                 ? 'bg-white'
                 : 'bg-[#090b10]'
               : color === 'cyan'
-              ? 'bg-[#00f0ff]'
+              ? 'bg-[#00f0ff]/80'
               : color === 'red'
-              ? 'bg-[#ff3366]'
-              : 'bg-[#d4ff00]',
+              ? 'bg-[#ff3366]/80'
+              : 'bg-[#d4ff00]/80',
           ]"
         ></span>
 
@@ -82,10 +87,15 @@ const emit = defineEmits<{
 
         <div class="flex flex-col leading-tight min-w-0">
           <span
-            class="font-display font-bold uppercase tracking-wider truncate"
+            class="font-display font-bold uppercase tracking-wider truncate flex items-center gap-1.5"
             :class="compactTab || size === 'sm' ? 'text-[11px]' : 'text-xs sm:text-sm'"
           >
-            {{ label }}
+            <span>{{ label }}</span>
+            <span
+              v-if="liveDot && !active"
+              class="w-1.5 h-1.5 rounded-full bg-[#10b981] shadow-[0_0_6px_#10b981] animate-pulse shrink-0"
+              title="Live session active"
+            ></span>
           </span>
           <span
             v-if="sublabel && !compactTab"
@@ -123,14 +133,15 @@ const emit = defineEmits<{
         </span>
 
         <span
-          v-if="shortcut && !compactTab"
-          class="w-5 h-5 rounded flex items-center justify-center text-[10px] font-mono font-bold border shrink-0"
+          v-if="shortcut"
+          class="items-center justify-center font-mono font-bold border shrink-0"
           :class="[
+            compactTab ? 'hidden xl:inline-flex w-4 h-4 rounded text-[9px]' : 'flex w-5 h-5 rounded text-[10px]',
             active
               ? color === 'red'
                 ? 'bg-[#090b10] text-white border-white/50'
                 : 'bg-[#090b10] text-white border-[#090b10]'
-              : 'bg-[#090b10] text-[#d4ff00] border-white/20',
+              : 'bg-[#090b10]/70 text-[#9ba3b8] border-white/15',
           ]"
         >
           {{ shortcut }}

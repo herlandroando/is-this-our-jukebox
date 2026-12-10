@@ -2,7 +2,6 @@
 import { ref } from "vue";
 import type { MemberRole } from "../../../shared/types.ts";
 import UiIcon from "../../UiIcon.vue";
-import { jukeboxClient } from "../../../shared/ws.ts";
 import { useAppUpdater } from "../../../shared/useAppUpdater.ts";
 
 const { appVersion, hasUnreadChangelog, openChangelog } = useAppUpdater();
@@ -13,14 +12,15 @@ const props = defineProps<{
   nickname: string;
   activeListeners: number;
   headphoneCount: number;
-  queueCount: number;
+  activeTab?: string;
+  hasLiveArcade?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: "openPasscodeModal"): void;
   (e: "updateNickname", nickname: string): void;
-  (e: "openChat"): void;
-  (e: "openGameHub"): void;
+  (e: "openArcade"): void;
+  (e: "openChartsModal"): void;
   (e: "openMembers"): void;
 }>();
 
@@ -54,7 +54,7 @@ function saveNickname() {
           </span>
           <button
             type="button"
-            class="relative px-1.5 py-0.2 rounded bg-[#d4ff00] text-[#090b10] font-mono font-extrabold text-[9px] shrink-0 cursor-pointer"
+            class="relative px-1.5 py-0.2 rounded bg-[#161a25] border border-[#d4ff00]/45 text-[#d4ff00] font-mono font-extrabold text-[9px] shrink-0 cursor-pointer"
             title="View Changelog & What's New"
             @click="openChangelog"
           >
@@ -93,44 +93,45 @@ function saveNickname() {
       </div>
     </div>
 
-    <!-- Right: Arcade + Chat + Role + Nickname -->
-    <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+    <!-- Right: Charts + Arcade + Role + Nickname -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <!-- Charts & Wrapped Quick Trigger -->
+      <button
+        type="button"
+        class="h-8 px-2 rounded-lg border border-white/20 bg-[#161a25] hover:border-[#ffb800] text-[#f4f6fb] font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95"
+        title="Office Charts, Wrapped & Hall of Fame"
+        aria-label="Open Office Charts & Wrapped"
+        @click="emit('openChartsModal')"
+      >
+        <UiIcon name="trophy" :size="12" class="text-[#ffb800]" />
+        <span class="hidden sm:inline">CHARTS</span>
+      </button>
+
       <!-- Arcade Quick Trigger -->
       <button
         type="button"
-        class="h-7.5 sm:h-8 px-2 rounded-lg border border-white/20 bg-[#161a25] text-[#f4f6fb] hover:border-[#d4ff00] font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95"
+        class="relative h-8 px-2 rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95 transition-colors"
+        :class="
+          activeTab === 'games'
+            ? 'bg-[#ff3366] text-white border-white'
+            : 'border-white/20 bg-[#161a25] text-[#f4f6fb] hover:border-[#d4ff00]'
+        "
         title="Open Arcade Games"
-        @click="emit('openGameHub')"
+        aria-label="Open Arcade Games"
+        @click="emit('openArcade')"
       >
-        <UiIcon name="gamepad" :size="13" class="text-[#d4ff00]" />
+        <UiIcon name="gamepad" :size="13" :class="activeTab === 'games' ? 'text-white' : 'text-[#d4ff00]'" />
         <span class="hidden min-[440px]:inline">ARCADE</span>
-      </button>
-
-      <!-- Chat Quick Trigger -->
-      <button
-        type="button"
-        class="h-7.5 sm:h-8 px-2 rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95 relative"
-        :class="[
-          jukeboxClient.unreadChatCount.value > 0
-            ? 'bg-[#ff3366] text-white border-white animate-pulse'
-            : 'bg-[#161a25] text-[#f4f6fb] border-white/20 hover:border-[#00f0ff]'
-        ]"
-        title="Open Chat"
-        @click="emit('openChat')"
-      >
-        <UiIcon name="message-square" :size="12" />
         <span
-          v-if="jukeboxClient.unreadChatCount.value > 0"
-          class="px-1 py-0.2 rounded-full bg-white text-[#ff3366] font-mono font-bold text-[9px] leading-none"
-        >
-          {{ jukeboxClient.unreadChatCount.value > 99 ? '99+' : jukeboxClient.unreadChatCount.value }}
-        </span>
+          v-if="hasLiveArcade && activeTab !== 'games'"
+          class="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse"
+        ></span>
       </button>
 
       <!-- Role Badge Button -->
       <button
         type="button"
-        class="h-7.5 sm:h-8 px-1.5 sm:px-2 rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95"
+        class="h-8 px-1.5 sm:px-2 rounded-lg border font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95"
         :class="[
           myRole === 'host'
             ? 'bg-[#ffb800] text-[#090b10] border-white'
@@ -151,7 +152,7 @@ function saveNickname() {
       <!-- Nickname Pill Button -->
       <button
         type="button"
-        class="h-7.5 sm:h-8 px-1.5 sm:px-2 bg-[#090b10] border border-white/25 text-white font-semibold text-[10px] rounded-lg flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+        class="h-8 px-2 bg-[#090b10] border border-white/25 text-white font-semibold text-[10px] rounded-lg flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
         title="Change nickname"
         @click="openEditNickname"
       >
@@ -174,6 +175,7 @@ function saveNickname() {
           <button
             type="button"
             class="w-7 h-7 rounded bg-[#161a25] hover:bg-[#ff3366] text-white border border-white/20 flex items-center justify-center active:scale-90"
+            aria-label="Close nickname dialog"
             @click="isNicknameModalOpen = false"
           >
             <UiIcon name="x" :size="13" />

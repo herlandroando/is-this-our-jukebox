@@ -2,7 +2,6 @@
 import { ref } from "vue";
 import type { MemberRole } from "../../../shared/types.ts";
 import UiIcon from "../../UiIcon.vue";
-import { jukeboxClient } from "../../../shared/ws.ts";
 import { useAppUpdater } from "../../../shared/useAppUpdater.ts";
 
 const { appVersion, hasUnreadChangelog, openChangelog } = useAppUpdater();
@@ -14,19 +13,13 @@ const props = defineProps<{
   activeListeners: number;
   headphoneCount: number;
   activeTab: "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat";
-  queueCount: number;
-  karaokeEnabled: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: "openPasscodeModal"): void;
   (e: "updateNickname", nickname: string): void;
-  (e: "selectTab", tab: "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat"): void;
   (e: "toggleStageFocus"): void;
-  (e: "openGameHub"): void;
-  (e: "openRhythmModal"): void;
-  (e: "openLeaderboardModal"): void;
-  (e: "openTriviaModal"): void;
+  (e: "openChartsModal"): void;
   (e: "openMembers"): void;
 }>();
 
@@ -58,7 +51,7 @@ function saveNickname() {
           <span>ISTHISOURJUKEBOX</span>
           <button
             type="button"
-            class="relative px-1.5 py-0.5 rounded bg-[#d4ff00] hover:bg-white text-[#090b10] font-mono font-extrabold text-[10px] cursor-pointer transition-colors"
+            class="relative px-1.5 py-0.5 rounded bg-[#161a25] hover:bg-[#d4ff00] border border-[#d4ff00]/45 text-[#d4ff00] hover:text-[#090b10] font-mono font-extrabold text-[10px] cursor-pointer transition-colors"
             title="View Changelog & What's New"
             @click="openChangelog"
           >
@@ -97,7 +90,7 @@ function saveNickname() {
       </div>
     </div>
 
-    <!-- Right Actions: Stage Focus, Arcade, Chat, Role, Nickname -->
+    <!-- Right Actions: Global Utilities + Divider + Identity -->
     <div class="flex items-center gap-2 shrink-0">
       <!-- Stage Focus Toggle -->
       <button
@@ -115,40 +108,19 @@ function saveNickname() {
         <span class="hidden md:inline">{{ activeTab === 'none' || activeTab === 'stage' ? 'CONSOLE' : 'STAGE FOCUS' }}</span>
       </button>
 
-      <!-- Arcade Hub Quick Trigger -->
+      <!-- Charts, Wrapped & Hall of Fame Trigger -->
       <button
         type="button"
-        class="h-8 px-2.5 rounded-lg border border-white/20 hover:border-[#d4ff00] bg-[#161a25] text-white hover:text-[#d4ff00] font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000] transition-all"
-        title="Open Arcade Minigames"
-        @click="emit('openGameHub')"
+        class="h-8 px-2.5 rounded-lg border border-white/20 hover:border-[#ffb800] bg-[#161a25] hover:bg-[#ffb800] text-[#f4f6fb] hover:text-[#090b10] font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000] transition-all group"
+        title="Office Charts, Wrapped & Hall of Fame"
+        aria-label="Open Office Charts & Wrapped"
+        @click="emit('openChartsModal')"
       >
-        <UiIcon name="gamepad" :size="14" />
-        <span class="hidden lg:inline">ARCADE</span>
+        <UiIcon name="trophy" :size="13" class="text-[#ffb800] group-hover:text-[#090b10] transition-colors" />
+        <span class="hidden lg:inline">CHARTS</span>
       </button>
 
-      <!-- Chat Button with Unread Counter -->
-      <button
-        type="button"
-        class="h-8 px-3 rounded-lg border font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000] relative transition-all"
-        :class="[
-          activeTab === 'chat'
-            ? 'bg-[#00f0ff] text-[#090b10] border-white'
-            : jukeboxClient.unreadChatCount.value > 0
-            ? 'bg-[#ff3366] text-white border-white animate-pulse'
-            : 'bg-[#161a25] text-[#f4f6fb] border-white/20 hover:border-white/50',
-        ]"
-        title="Open Chat & Activity Stream (5)"
-        @click="emit('selectTab', 'chat')"
-      >
-        <UiIcon name="message-square" :size="13" />
-        <span class="hidden sm:inline">CHAT</span>
-        <span
-          v-if="jukeboxClient.unreadChatCount.value > 0"
-          class="px-1.5 py-0.5 rounded-full bg-white text-[#ff3366] font-mono font-bold text-[10px] leading-none"
-        >
-          {{ jukeboxClient.unreadChatCount.value > 99 ? '99+' : jukeboxClient.unreadChatCount.value }}
-        </span>
-      </button>
+      <div class="h-5 w-px bg-white/12 mx-0.5 shrink-0"></div>
 
       <!-- Role Badge -->
       <button

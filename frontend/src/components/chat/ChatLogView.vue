@@ -4,7 +4,15 @@ import { jukeboxClient } from "../../shared/ws.ts";
 import { getChatHistory, resolveGifUrl } from "../../shared/api.ts";
 import { reactionAudio } from "../../shared/useReactionSound.ts";
 import { compressImageFile } from "../../shared/mediaCompress.ts";
-import type { ChatGifMetadata, ChatMessage, MemberRole } from "../../shared/types.ts";
+import {
+  CHAT_REACTION_EMOJIS,
+  type ChatEphemeralImageMetadata,
+  type ChatGifMetadata,
+  type ChatMessage,
+  type ChatMessageReactionSummary,
+  type MemberRole,
+  type StatsTimeframe,
+} from "../../shared/types.ts";
 import UiIcon from "../UiIcon.vue";
 import GifPickerPanel from "./GifPickerPanel.vue";
 import VoiceNoteRecorder from "./VoiceNoteRecorder.vue";
@@ -23,6 +31,10 @@ const props = withDefaults(
     nickname: "Anonymous",
   }
 );
+
+const emit = defineEmits<{
+  (e: "openWrapped", timeframe?: StatsTimeframe): void;
+}>();
 
 type FilterCategory = "all" | "chat" | "log";
 
@@ -75,8 +87,15 @@ const imageFileInput = ref<HTMLInputElement | null>(null);
 const isResolvingLink = ref(false);
 const failedGifMessageIds = ref<Set<number>>(new Set());
 let mediaErrorTimer: ReturnType<typeof setTimeout> | null = null;
+let nowTickTimer: ReturnType<typeof setInterval> | null = null;
+
+const nowTick = ref(Date.now());
+const expiredMediaMsgIds = ref<Set<number>>(new Set());
+const openReactionPickerMsgId = ref<number | null>(null);
 
 let unsubscribeChat: (() => void) | null = null;
+let unsubscribeMediaPurged: (() => void) | null = null;
+let unsubscribeReactions: (() => void) | null = null;
 let resizeObserver: ResizeObserver | null = null;
 
 const QUICK_CHIPS = [
@@ -87,6 +106,84 @@ const QUICK_CHIPS = [
   "❤️ Love this one!",
   "👑 Nice pick DJ!",
 ];
+
+const retentionHours = computed(() => jukeboxClient.chatMediaStatus.value?.retentionHours ?? 24);
+
+const retentionLabel = computed(() => {
+  const h = retentionHours.value;
+  if (h <= 0) return "Live Photo (Not Saved)";
+  if (h >= 24 && h % 24 === 0) return `Photo · Auto-deletes in ${h / 24}d`;
+  return `Photo · Auto-deletes in ${h}h`;
+});
+
+const photoButtonTitle = computed(() => {
+  const h = retentionHours.value;
+  if (h <= 0) return "Send live photo (not saved on server)";
+  const dur = h >= 24 && h % 24 === 0 ? `${h / 24}d` : `${h}h`;
+  return `Send compressed photo (auto-deletes in ${dur})`;
+});
+
+function getPhotoSrc(img?: ChatEphemeralImageMetadata | null): string {
+  if (!img) return "";
+  return img.mediaUrl || img.dataUrl || "";
+}
+
+function isPhotoActive(item: ChatMessage): boolean {
+  const img = item.metadata?.ephemeralImage;
+  if (!img || img.expired || expiredMediaMsgIds.value.has(item.id)) return false;
+  if (typeof img.expiresAt === "number" && img.expiresAt <= nowTick.value) return false;
+  return Boolean(getPhotoSrc(img));
+}
+
+function formatMediaTtl(expiresAt?: number): string {
+  if (typeof expiresAt !== "number") return "LIVE · NOT SAVED";
+  const diffMs = expiresAt - nowTick.value;
+  if (diffMs <= 0) return "Expired";
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return "<1m left";
+  if (mins < 60) return `${mins}m left`;
+  const hours = Math.round(diffMs / 3_600_000);
+  if (hours < 48) return `${hours}h left`;
+  return `${Math.round(hours / 24)}d left`;
+}
+
+function markMediaExpired(messageId: number) {
+  const next = new Set(expiredMediaMsgIds.value);
+  next.add(messageId);
+  expiredMediaMsgIds.value = next;
+}
+
+function toggleReactionPicker(messageId: number) {
+  openReactionPickerMsgId.value = openReactionPickerMsgId.value === messageId ? null : messageId;
+}
+
+function reactToMessage(messageId: number, emoji: string) {
+  openReactionPickerMsgId.value = null;
+  jukeboxClient.toggleChatReaction(messageId, emoji);
+}
+
+function hasUserReacted(reaction: ChatMessageReactionSummary): boolean {
+  return Boolean(props.currentClientId && reaction.clientIds.includes(props.currentClientId));
+}
+
+function formatReactorTooltip(reaction: ChatMessageReactionSummary): string {
+  const names = reaction.nicknames || [];
+  if (names.length === 0) return reaction.emoji;
+  const shown = names.slice(0, 6).join(", ");
+  return names.length > 6 ? `${shown} +${names.length - 6} more` : shown;
+}
+
+function handleDocumentClick() {
+  if (openReactionPickerMsgId.value !== null) {
+    openReactionPickerMsgId.value = null;
+  }
+}
+
+function handleGlobalKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape" && openReactionPickerMsgId.value !== null) {
+    openReactionPickerMsgId.value = null;
+  }
+}
 
 const canModerateGifs = computed(() => {
   return props.myRole === "host" || props.myRole === "dj" || jukeboxClient.isAdmin.value;
@@ -537,6 +634,57 @@ onMounted(() => {
   unsubscribeChat = jukeboxClient.onChat((msg) => {
     handleIncomingMessage(msg);
   });
+  unsubscribeMediaPurged = jukeboxClient.onChatMediaPurged((payload) => {
+    const targetMsgIds = new Set(payload.messageIds || []);
+    const targetMediaIds = new Set(payload.mediaIds || []);
+    let changed = false;
+
+    messages.value = messages.value.map((m) => {
+      const img = m.metadata?.ephemeralImage;
+      const voice = m.metadata?.ephemeralVoice;
+      const matchesImg =
+        img &&
+        (payload.all ||
+          targetMsgIds.has(m.id) ||
+          (img.mediaId && targetMediaIds.has(img.mediaId)));
+      const matchesVoice =
+        voice &&
+        (payload.all ||
+          targetMsgIds.has(m.id) ||
+          (voice.mediaId && targetMediaIds.has(voice.mediaId)));
+
+      if (!matchesImg && !matchesVoice) return m;
+      changed = true;
+      const nextMeta = { ...m.metadata };
+      if (matchesImg && img) {
+        if (lightboxImageSrc.value && lightboxImageSrc.value === (img.mediaUrl || img.dataUrl)) {
+          lightboxImageSrc.value = null;
+        }
+        nextMeta.ephemeralImage = { ...img, expired: true, mediaUrl: undefined, dataUrl: undefined };
+      }
+      if (matchesVoice && voice) {
+        nextMeta.ephemeralVoice = { ...voice, expired: true, mediaUrl: undefined, dataUrl: undefined };
+      }
+      return { ...m, metadata: nextMeta };
+    });
+
+    if (changed && payload.all) {
+      lightboxImageSrc.value = null;
+    }
+  });
+  unsubscribeReactions = jukeboxClient.onChatReactionsUpdated(({ messageId, reactions }) => {
+    const idx = messages.value.findIndex((m) => m.id === messageId);
+    if (idx !== -1) {
+      messages.value[idx] = { ...messages.value[idx], reactions };
+    }
+  });
+
+  nowTickTimer = setInterval(() => {
+    nowTick.value = Date.now();
+  }, 60_000);
+
+  document.addEventListener("click", handleDocumentClick);
+  window.addEventListener("keydown", handleGlobalKeydown);
   jukeboxClient.resetUnreadChatCount();
 
   if (scrollContainer.value && typeof ResizeObserver !== "undefined") {
@@ -553,6 +701,18 @@ onBeforeUnmount(() => {
   if (unsubscribeChat) {
     unsubscribeChat();
   }
+  if (unsubscribeMediaPurged) {
+    unsubscribeMediaPurged();
+  }
+  if (unsubscribeReactions) {
+    unsubscribeReactions();
+  }
+  if (nowTickTimer) {
+    clearInterval(nowTickTimer);
+    nowTickTimer = null;
+  }
+  document.removeEventListener("click", handleDocumentClick);
+  window.removeEventListener("keydown", handleGlobalKeydown);
   if (resizeObserver) {
     resizeObserver.disconnect();
     resizeObserver = null;
@@ -715,12 +875,39 @@ onBeforeUnmount(() => {
 
             <button
               type="button"
+              class="px-1.5 py-0.5 rounded bg-[#161a25] border border-white/15 text-[#9ba3b8] hover:text-[#d4ff00] hover:border-[#d4ff00]/60 flex items-center gap-1 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+              title="React with emoji"
+              @click.stop="toggleReactionPicker(item.id)"
+            >
+              <UiIcon name="smile-plus" :size="10" />
+            </button>
+
+            <button
+              type="button"
               class="px-1.5 py-0.5 rounded bg-[#161a25] border border-white/15 text-[#9ba3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/60 flex items-center gap-1 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
               title="Quote / Reply to this message"
               @click="startQuote(item)"
             >
               <UiIcon name="reply" :size="10" />
               <span class="text-[9px] font-bold uppercase">Quote</span>
+            </button>
+          </div>
+
+          <!-- Floating Quick Emoji Picker -->
+          <div
+            v-if="openReactionPickerMsgId === item.id"
+            class="flex items-center gap-1 px-2 py-1 rounded-full bg-[#161a25] border border-white/25 shadow-[3px_3px_0px_#000] z-20"
+            @click.stop
+          >
+            <button
+              v-for="emoji in CHAT_REACTION_EMOJIS"
+              :key="emoji"
+              type="button"
+              class="w-7 h-7 rounded-full flex items-center justify-center text-sm hover:bg-white/15 active:scale-90 transition-transform cursor-pointer"
+              :title="`React with ${emoji}`"
+              @click="reactToMessage(item.id, emoji)"
+            >
+              {{ emoji }}
             </button>
           </div>
 
@@ -779,22 +966,25 @@ onBeforeUnmount(() => {
               />
             </div>
 
-            <!-- Ephemeral Live Photo Attachment (Zero Server Storage) -->
+            <!-- Compressed / Ephemeral Photo Attachment -->
             <div v-if="item.metadata?.ephemeralImage" class="flex flex-col gap-1">
               <div
-                v-if="item.metadata.ephemeralImage.dataUrl && !item.metadata.ephemeralImage.expired"
+                v-if="isPhotoActive(item)"
                 class="relative group/photo cursor-zoom-in"
-                @click="lightboxImageSrc = item.metadata.ephemeralImage.dataUrl!"
+                @click="lightboxImageSrc = getPhotoSrc(item.metadata.ephemeralImage)"
               >
                 <img
-                  :src="item.metadata.ephemeralImage.dataUrl"
-                  alt="Live shared photo"
+                  :src="getPhotoSrc(item.metadata.ephemeralImage)"
+                  alt="Shared photo"
+                  loading="lazy"
                   class="max-h-60 w-auto max-w-full rounded-lg border border-black/25 object-contain bg-black/30 select-none"
+                  @error="markMediaExpired(item.id)"
                 />
                 <span
-                  class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-white/20 text-[9px] font-mono font-bold text-[#d4ff00] uppercase tracking-wider"
+                  class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-white/20 text-[9px] font-mono font-bold uppercase tracking-wider"
+                  :class="item.metadata.ephemeralImage.expiresAt ? 'text-[#00f0ff]' : 'text-[#d4ff00]'"
                 >
-                  LIVE · NOT SAVED
+                  {{ formatMediaTtl(item.metadata.ephemeralImage.expiresAt) }}
                 </span>
               </div>
               <div
@@ -807,19 +997,52 @@ onBeforeUnmount(() => {
                 "
               >
                 <UiIcon name="camera" :size="12" />
-                <span>Shared a live photo · expired</span>
+                <span>Photo · expired</span>
               </div>
             </div>
 
-            <!-- Ephemeral Live Voice Note (Zero Server Storage) -->
+            <!-- Compressed / Ephemeral Voice Note -->
             <VoiceNotePlayer
               v-if="item.metadata?.ephemeralVoice"
               :voice="item.metadata.ephemeralVoice"
               :isOwn="item.clientId === currentClientId"
+              :nowMs="nowTick"
             />
 
             <!-- Message Text -->
             <span v-if="item.text" class="whitespace-pre-wrap leading-snug">{{ item.text }}</span>
+          </div>
+
+          <!-- Per-Message Emoji Reaction Pills -->
+          <div
+            v-if="item.reactions && item.reactions.length > 0"
+            class="flex flex-wrap items-center gap-1 mt-0.5 max-w-[85%] sm:max-w-[75%]"
+            :class="item.clientId === currentClientId ? 'justify-end' : 'justify-start'"
+          >
+            <button
+              v-for="r in item.reactions"
+              :key="r.emoji"
+              type="button"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono font-bold transition-all active:scale-95 cursor-pointer"
+              :class="
+                hasUserReacted(r)
+                  ? 'bg-[#d4ff00]/20 border-[#d4ff00] text-[#d4ff00]'
+                  : 'bg-[#11141d] border-white/20 text-[#cbd5e1] hover:border-white/45'
+              "
+              :title="formatReactorTooltip(r)"
+              @click="reactToMessage(item.id, r.emoji)"
+            >
+              <span>{{ r.emoji }}</span>
+              <span class="tabular-nums text-[10px]">{{ r.count }}</span>
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center w-6 h-6 rounded-full border border-white/15 bg-[#11141d] text-[#9ba3b8] hover:text-[#d4ff00] hover:border-[#d4ff00]/60 cursor-pointer"
+              title="Add reaction"
+              @click.stop="toggleReactionPicker(item.id)"
+            >
+              <UiIcon name="plus" :size="10" />
+            </button>
           </div>
         </div>
 
@@ -853,6 +1076,14 @@ onBeforeUnmount(() => {
               <div class="flex items-center gap-1.5">
                 <button
                   type="button"
+                  class="px-1.5 py-0.5 rounded bg-[#161a25] border border-white/15 text-[#9ba3b8] hover:text-[#d4ff00] hover:border-[#d4ff00]/60 flex items-center gap-1 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                  title="React with emoji"
+                  @click.stop="toggleReactionPicker(item.id)"
+                >
+                  <UiIcon name="smile-plus" :size="10" />
+                </button>
+                <button
+                  type="button"
                   class="px-1.5 py-0.5 rounded bg-[#161a25] border border-white/15 text-[#9ba3b8] hover:text-[#00f0ff] hover:border-[#00f0ff]/60 flex items-center gap-1 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
                   title="Quote this activity"
                   @click="startQuote(item)"
@@ -864,12 +1095,72 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <!-- Floating Quick Emoji Picker (Activity Card) -->
+            <div
+              v-if="openReactionPickerMsgId === item.id"
+              class="self-end flex items-center gap-1 px-2 py-1 rounded-full bg-[#161a25] border border-white/25 shadow-[3px_3px_0px_#000] z-20 my-0.5"
+              @click.stop
+            >
+              <button
+                v-for="emoji in CHAT_REACTION_EMOJIS"
+                :key="emoji"
+                type="button"
+                class="w-7 h-7 rounded-full flex items-center justify-center text-sm hover:bg-white/15 active:scale-90 transition-transform cursor-pointer"
+                :title="`React with ${emoji}`"
+                @click="reactToMessage(item.id, emoji)"
+              >
+                {{ emoji }}
+              </button>
+            </div>
+
             <p class="text-xs sm:text-sm font-semibold text-white leading-snug">
               {{ item.text }}
             </p>
 
+            <!-- Wrapped Broadcast Recap Card -->
             <div
-              v-if="item.metadata?.thumbnail || item.metadata?.score"
+              v-if="item.type === 'wrapped_recap'"
+              class="mt-1 p-3 rounded-lg bg-[#090b10] border-2 border-[#d4ff00]/65 flex flex-col gap-2"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="px-2 py-0.5 rounded bg-[#d4ff00] text-[#090b10] font-mono font-bold text-[10px] uppercase">
+                  ✨ {{ item.metadata?.periodLabel || 'OFFICE WRAPPED' }}
+                </span>
+                <span class="text-[11px] font-mono text-[#00f0ff] tabular-nums">
+                  {{ item.metadata?.totalPlays || 0 }} plays • {{ item.metadata?.totalMinutes || 0 }}m
+                </span>
+              </div>
+
+              <div v-if="item.metadata?.topTrack" class="flex items-center gap-2 text-xs">
+                <img
+                  v-if="item.metadata.topTrack.thumbnail"
+                  :src="item.metadata.topTrack.thumbnail"
+                  alt="Top Anthem"
+                  class="w-9 h-9 rounded object-cover border border-white/15 shrink-0"
+                />
+                <div class="min-w-0 flex-1">
+                  <p class="font-bold text-white truncate">🔥 #1 {{ item.metadata.topTrack.title }}</p>
+                  <p class="text-[11px] text-[#9ba3b8] truncate">{{ item.metadata.topTrack.artist }}</p>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
+                <div class="flex flex-wrap gap-2 text-[10px] font-mono text-[#9ba3b8]">
+                  <span v-if="item.metadata?.topDj">👑 {{ item.metadata.topDj.nickname }}</span>
+                  <span v-if="item.metadata?.arcadeChamp">🏆 {{ item.metadata.arcadeChamp.nickname }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="px-2.5 py-1 rounded-md bg-[#ffb800] hover:bg-white text-[#090b10] font-display font-bold text-[11px] uppercase tracking-wider cursor-pointer transition-colors"
+                  @click="emit('openWrapped', item.metadata?.timeframe)"
+                >
+                  OPEN WRAPPED →
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-else-if="item.metadata?.thumbnail || item.metadata?.score"
               class="mt-1 flex items-center gap-2 p-1.5 rounded-md bg-[#090b10] border border-white/10"
             >
               <img
@@ -885,6 +1176,34 @@ onBeforeUnmount(() => {
               <div v-if="item.metadata?.score" class="ml-auto text-right font-mono font-bold text-[#00f0ff] text-xs">
                 {{ item.metadata.score.toLocaleString() }} PTS
               </div>
+            </div>
+
+            <!-- Activity Card Emoji Reaction Pills -->
+            <div v-if="item.reactions && item.reactions.length > 0" class="flex flex-wrap items-center gap-1 mt-1.5">
+              <button
+                v-for="r in item.reactions"
+                :key="r.emoji"
+                type="button"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono font-bold transition-all active:scale-95 cursor-pointer"
+                :class="
+                  hasUserReacted(r)
+                    ? 'bg-[#d4ff00]/20 border-[#d4ff00] text-[#d4ff00]'
+                    : 'bg-[#090b10] border-white/20 text-[#cbd5e1] hover:border-white/45'
+                "
+                :title="formatReactorTooltip(r)"
+                @click="reactToMessage(item.id, r.emoji)"
+              >
+                <span>{{ r.emoji }}</span>
+                <span class="tabular-nums text-[10px]">{{ r.count }}</span>
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center justify-center w-6 h-6 rounded-full border border-white/15 bg-[#090b10] text-[#9ba3b8] hover:text-[#d4ff00] hover:border-[#d4ff00]/60 cursor-pointer"
+                title="Add reaction"
+                @click.stop="toggleReactionPicker(item.id)"
+              >
+                <UiIcon name="plus" :size="10" />
+              </button>
             </div>
           </div>
         </div>
@@ -1014,7 +1333,7 @@ onBeforeUnmount(() => {
             class="w-10 h-10 rounded object-cover border border-white/15 shrink-0 bg-black/40"
           />
           <div class="min-w-0 flex flex-col">
-            <span class="text-[10px] font-mono font-bold text-[#00f0ff] uppercase">Live Photo (Not Saved)</span>
+            <span class="text-[10px] font-mono font-bold text-[#00f0ff] uppercase">{{ retentionLabel }}</span>
             <span class="text-xs text-[#9ba3b8] truncate">
               {{ pendingImage.width }}×{{ pendingImage.height }} · {{ Math.max(1, Math.round(pendingImage.sizeBytes / 1024)) }} KB
             </span>
@@ -1105,7 +1424,7 @@ onBeforeUnmount(() => {
               : 'bg-[#161a25] text-[#9ba3b8] border-white/20 hover:border-[#00f0ff] hover:text-white'
           "
           :disabled="isCompressingImage"
-          title="Send ephemeral photo (zero server storage)"
+          :title="photoButtonTitle"
           @click="triggerImagePicker"
         >
           <UiIcon name="camera" :size="15" />

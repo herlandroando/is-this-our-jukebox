@@ -126,14 +126,14 @@ async function loadRoomGifs(append = false) {
     roomHasMore.value = Boolean(res.roomHasMore);
     externalEnabled.value = res.externalEnabled;
     externalProvider.value = res.externalProvider;
-    await nextTick();
-    ensureObserver();
   } catch (err) {
     console.error("Failed to load room GIFs:", err);
   } finally {
     isLoading.value = false;
     isLoadingMore.value = false;
   }
+  await nextTick();
+  ensureObserver();
 }
 
 async function runExternalSearch(append = false) {
@@ -157,14 +157,14 @@ async function runExternalSearch(append = false) {
     externalGifs.value = append ? [...externalGifs.value, ...res.externalItems] : res.externalItems;
     externalHasMore.value = Boolean(res.externalHasMore);
     externalRateLimited.value = Boolean(res.externalRateLimited);
-    await nextTick();
-    ensureObserver();
   } catch (err) {
     console.error("Failed external GIF search:", err);
   } finally {
     isLoading.value = false;
     isLoadingMore.value = false;
   }
+  await nextTick();
+  ensureObserver();
 }
 
 function switchTab(tab: GifTab) {
@@ -173,8 +173,12 @@ function switchTab(tab: GifTab) {
   visibleIds.value = new Set();
   if (tab === "room") {
     void loadRoomGifs(false);
-  } else if (tab === "external" && externalGifs.value.length === 0) {
-    void runExternalSearch(false);
+  } else if (tab === "external") {
+    if (externalGifs.value.length === 0) {
+      void runExternalSearch(false);
+    } else {
+      void nextTick().then(() => ensureObserver());
+    }
   }
 }
 
@@ -217,6 +221,19 @@ async function handleDeleteRoomGif(item: GifSearchItem, e: Event) {
     roomTotal.value = Math.max(0, roomTotal.value - 1);
   }
 }
+
+watch(
+  scrollRootRef,
+  (rootEl) => {
+    if (rootEl) {
+      ensureObserver();
+    } else {
+      observer?.disconnect();
+      observer = null;
+    }
+  },
+  { flush: "post" }
+);
 
 watch(
   () => props.open,

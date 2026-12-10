@@ -18,6 +18,8 @@ import { getLyrics } from "./lyrics/index.ts";
 import { jukeboxDb } from "./db.ts";
 import { autoMixService } from "./playlists/autoMixService.ts";
 import { searchGifs, resolveGifUrl } from "./gifs/index.ts";
+import { statsService, sanitizeScope, sanitizeTimeframe } from "./stats/statsService.ts";
+import { chatMediaStore } from "./chat/mediaStore.ts";
 import { generateBeatmap } from "./rhythm/beatDetector.ts";
 import { triviaGameManager } from "./trivia/gameManager.ts";
 import { previewPlaylist } from "./trivia/playlistService.ts";
@@ -444,6 +446,76 @@ app.get("/api/rhythm/leaderboard/global", (c) => {
 });
 
 /**
+ * Office Charts, DJ Rankings & Unified Arcade Summary
+ */
+app.get("/api/stats/summary", (c) => {
+  const timeframe = sanitizeTimeframe(c.req.query("timeframe"));
+  const scope = sanitizeScope(c.req.query("scope"));
+  const clientId = c.req.query("clientId")?.trim() || undefined;
+  const includeRhythm = c.req.query("includeRhythm") === "true";
+
+  return c.json(
+    statsService.getOfficeStats({
+      timeframe,
+      scope,
+      clientId,
+      includeRhythm,
+    }),
+    200,
+    { "Cache-Control": "no-store" }
+  );
+});
+
+/**
+ * Office Wrapped 6-Slide Story Payload
+ */
+app.get("/api/stats/wrapped", (c) => {
+  const timeframe = sanitizeTimeframe(c.req.query("timeframe"));
+  const scope = sanitizeScope(c.req.query("scope"));
+  const clientId = c.req.query("clientId")?.trim() || undefined;
+  const includeRhythm = c.req.query("includeRhythm") === "true";
+
+  return c.json(
+    statsService.getOfficeWrapped({
+      timeframe,
+      scope,
+      clientId,
+      includeRhythm,
+    }),
+    200,
+    { "Cache-Control": "no-store" }
+  );
+});
+
+/**
+ * Unified Arcade Hall of Fame Leaderboard
+ */
+app.get("/api/arcade/leaderboard", (c) => {
+  const timeframe = sanitizeTimeframe(c.req.query("timeframe"));
+  const gameRaw = c.req.query("game") || "all";
+  const game =
+    gameRaw === "trivia" ||
+    gameRaw === "lyricbomb" ||
+    gameRaw === "beatsprinter" ||
+    gameRaw === "rhythm"
+      ? gameRaw
+      : "all";
+  const limit = Math.min(100, Math.max(1, Number(c.req.query("limit") || 25)));
+  const includeRhythm = c.req.query("includeRhythm") === "true";
+
+  return c.json(
+    statsService.getArcadeLeaderboard({
+      timeframe,
+      game,
+      limit,
+      includeRhythm,
+    }),
+    200,
+    { "Cache-Control": "no-store" }
+  );
+});
+
+/**
  * Submit rhythm score
  */
 app.post("/api/rhythm/score", async (c) => {
@@ -633,6 +705,86 @@ app.get("/api/stream/:id", async (c) => {
   }
 });
 
+// Stored Chat Media (Compressed Photos & Voice Notes with HTTP Range support)
+app.get("/api/chat/media/:id", async (c) => {
+  const id = c.req.param("id");
+  const resolved = chatMediaStore.resolveMediaFile(id);
+  if (!resolved) {
+    return c.text("Media expired or not found", 404);
+  }
+
+  const file = Bun.file(resolved.filePath);
+  if (!(await file.exists())) {
+    return c.text("Media expired or not found", 404);
+  }
+
+  const total = file.size;
+  const remainingSec = Math.max(0, Math.floor((resolved.expiresAt - Date.now()) / 1000));
+  const baseHeaders: Record<string, string> = {
+    "Content-Type": resolved.mimeType,
+    "Accept-Ranges": "bytes",
+    "Content-Disposition": "inline",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": `private, max-age=${remainingSec}`,
+  };
+
+  const rangeHeader = c.req.header("range");
+  if (rangeHeader && total > 0) {
+    const match = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i);
+    if (!match) {
+      return new Response(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${total}` },
+      });
+    }
+    const [, startStr, endStr] = match;
+    let start = 0;
+    let end = total - 1;
+    if (startStr === "" && endStr !== "") {
+      const suffix = Number(endStr);
+      if (!Number.isFinite(suffix) || suffix <= 0) {
+        return new Response(null, {
+          status: 416,
+          headers: { "Content-Range": `bytes */${total}` },
+        });
+      }
+      start = Math.max(0, total - suffix);
+    } else if (startStr !== "") {
+      start = Number(startStr);
+      end = endStr !== "" ? Math.min(total - 1, Number(endStr)) : total - 1;
+    } else {
+      return new Response(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${total}` },
+      });
+    }
+
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= total || start > end) {
+      return new Response(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${total}` },
+      });
+    }
+
+    return new Response(file.slice(start, end + 1), {
+      status: 206,
+      headers: {
+        ...baseHeaders,
+        "Content-Range": `bytes ${start}-${end}/${total}`,
+        "Content-Length": String(end - start + 1),
+      },
+    });
+  }
+
+  return new Response(file, {
+    status: 200,
+    headers: {
+      ...baseHeaders,
+      "Content-Length": String(total),
+    },
+  });
+});
+
 // Static assets serving with gzip support
 app.get("*", async (c) => {
   const staticMap = await getStaticMap();
@@ -753,8 +905,11 @@ if (activePublic) {
 }
 console.log("=======================================================\n");
 
-// Automatically launch browser to the Host Dashboard
+// Start scheduled chat media cleanup & automatically launch browser to the Host Dashboard
 if (process.env.NODE_ENV !== "test") {
+  chatMediaStore.startScheduler((payload) => {
+    wsHub.broadcastChatMediaPurged(payload);
+  });
   void openBrowser(adminUrl);
 }
 

@@ -6,7 +6,7 @@ import ClientDesktopLayout from "../components/client/desktop/ClientDesktopLayou
 import ClientMobileLayout from "../components/client/mobile/ClientMobileLayout.vue";
 import DjPasscodeModal from "../components/DjPasscodeModal.vue";
 import RhythmManiaModal from "../components/rhythm/RhythmManiaModal.vue";
-import LeaderboardModal from "../components/rhythm/LeaderboardModal.vue";
+import ChartsWrappedModal, { type StatsModalTab } from "../components/stats/ChartsWrappedModal.vue";
 import TriviaHostSetupModal from "../components/trivia/TriviaHostSetupModal.vue";
 import TriviaModal from "../components/trivia/TriviaModal.vue";
 import TriviaInvitationBanner from "../components/trivia/TriviaInvitationBanner.vue";
@@ -14,7 +14,6 @@ import LyricBombModal from "../components/lyricbomb/LyricBombModal.vue";
 import LyricBombInvitationBanner from "../components/lyricbomb/LyricBombInvitationBanner.vue";
 import BeatSprinterModal from "../components/beatsprinter/BeatSprinterModal.vue";
 import BeatSprinterInvitationBanner from "../components/beatsprinter/BeatSprinterInvitationBanner.vue";
-import PersonaGameHubModal from "../components/persona/PersonaGameHubModal.vue";
 import MemberDrawer from "../components/MemberDrawer.vue";
 import UiIcon from "../components/UiIcon.vue";
 import { SHOW_OSU_MODE } from "../shared/config.ts";
@@ -24,7 +23,7 @@ import { useFavorites } from "../shared/useFavorites.ts";
 import { useJukeChanMood } from "../shared/useJukeChanMood.ts";
 import { setPlaybackSync } from "../shared/jukechan/beatDriver.ts";
 import { useIsDesktop } from "../shared/useResponsive.ts";
-import type { TriviaGameSettings } from "../shared/types.ts";
+import type { StatsTimeframe, TriviaGameSettings } from "../shared/types.ts";
 import type { CatalogLibrarySection } from "../components/CatalogView.vue";
 
 export type ClientTab = "none" | "queue" | "catalog" | "stage" | "lyrics" | "games" | "chat";
@@ -34,12 +33,19 @@ const isDesktop = useIsDesktop();
 const isPasscodeModalOpen = ref(false);
 const isRhythmModalOpen = ref(false);
 const isLeaderboardModalOpen = ref(false);
+const chartsInitialTab = ref<StatsModalTab>("overview");
+const chartsInitialTimeframe = ref<StatsTimeframe>("week");
+
+function openChartsModal(tab: StatsModalTab = "overview", tf: StatsTimeframe = "week") {
+  chartsInitialTab.value = tab;
+  chartsInitialTimeframe.value = tf;
+  isLeaderboardModalOpen.value = true;
+}
 const isTriviaHostSetupOpen = ref(false);
 const isTriviaModalOpen = ref(false);
 const isTriviaCreating = ref(false);
 const isLyricBombModalOpen = ref(false);
 const isBeatSprinterModalOpen = ref(false);
-const isGameHubOpen = ref(false);
 const isMemberDrawerOpen = ref(false);
 const prefillSearchQuery = ref("");
 const prefillCatalogSection = ref<CatalogLibrarySection>("discover");
@@ -265,7 +271,6 @@ function bindModalToStack(isOpenRef: { value: boolean }, id: string) {
 
 bindModalToStack(isPasscodeModalOpen, "client-passcode");
 bindModalToStack(isMemberDrawerOpen, "client-members");
-bindModalToStack(isGameHubOpen, "client-gamehub");
 bindModalToStack(isLeaderboardModalOpen, "client-leaderboard");
 bindModalToStack(isRhythmModalOpen, "client-rhythm");
 bindModalToStack(isTriviaHostSetupOpen, "client-trivia-setup");
@@ -408,7 +413,7 @@ function setKaraokeLevel(level: number) {
 }
 
 function onLockedSeekBarClick() {
-  jukeboxClient.addToast("Seek timeline khusus diatur oleh Host speaker ya~ 🎧", "info");
+  jukeboxClient.addToast("Seek timeline is controlled by the Host speaker.", "info");
 }
 
 function updateVolume(val: number) {
@@ -480,11 +485,12 @@ function onClaimRole(passcode: string) {
         @removeVote="onRemoveVote"
         @removeTrack="onRemoveTrack"
         @openRhythmModal="isRhythmModalOpen = true"
-        @openLeaderboardModal="isLeaderboardModalOpen = true"
+        @openLeaderboardModal="openChartsModal('arcade')"
+        @openChartsModal="openChartsModal('overview')"
+        @openWrapped="(tf) => openChartsModal('wrapped', tf || 'week')"
         @openTriviaModal="onOpenTriviaModal"
         @openLyricBombModal="onOpenLyricBombModal"
         @openBeatSprinterModal="onOpenBeatSprinterModal"
-        @openGameHub="isGameHubOpen = true"
         @openMembers="isMemberDrawerOpen = true"
       />
     </div>
@@ -545,28 +551,15 @@ function onClaimRole(passcode: string) {
         @removeVote="onRemoveVote"
         @removeTrack="onRemoveTrack"
         @openRhythmModal="isRhythmModalOpen = true"
-        @openLeaderboardModal="isLeaderboardModalOpen = true"
+        @openLeaderboardModal="openChartsModal('arcade')"
+        @openChartsModal="openChartsModal('overview')"
+        @openWrapped="(tf) => openChartsModal('wrapped', tf || 'week')"
         @openTriviaModal="onOpenTriviaModal"
         @openLyricBombModal="onOpenLyricBombModal"
         @openBeatSprinterModal="onOpenBeatSprinterModal"
-        @openGameHub="isGameHubOpen = true"
         @openMembers="isMemberDrawerOpen = true"
       />
     </div>
-
-    <!-- Arcade Game Hub Modal -->
-    <PersonaGameHubModal
-      :isOpen="isGameHubOpen"
-      :isDjOrHost="isDjOrHost"
-      :triviaState="triviaState"
-      :showOsuMode="SHOW_OSU_MODE"
-      @close="isGameHubOpen = false"
-      @openTrivia="onOpenTriviaModal"
-      @openLyricBomb="onOpenLyricBombModal"
-      @openBeatSprinter="onOpenBeatSprinterModal"
-      @openRhythm="isRhythmModalOpen = true"
-      @openLeaderboard="isLeaderboardModalOpen = true"
-    />
 
     <!-- Floating Game Invitation Banners -->
     <TriviaInvitationBanner @join="onOpenTriviaModal" />
@@ -652,10 +645,15 @@ function onClaimRole(passcode: string) {
       :onClose="() => isRhythmModalOpen = false"
     />
 
-    <!-- Office Rhythm Leaderboard Modal -->
-    <LeaderboardModal
+    <!-- Office Charts, Wrapped & Unified Hall of Fame Modal -->
+    <ChartsWrappedModal
       :isOpen="isLeaderboardModalOpen"
-      :currentTrack="nowPlaying"
+      :initialTab="chartsInitialTab"
+      :initialTimeframe="chartsInitialTimeframe"
+      :currentClientId="currentClientId"
+      :nickname="nickname"
+      :isHostOrDj="isDjOrHost"
+      :myRole="myRole"
       :onClose="() => isLeaderboardModalOpen = false"
     />
 
@@ -666,6 +664,7 @@ function onClaimRole(passcode: string) {
       :currentClientId="currentClientId"
       :isAdmin="false"
       :guardrails="guardrails"
+      :chatMedia="jukeboxClient.chatMediaStatus.value"
       @close="isMemberDrawerOpen = false"
     />
   </div>

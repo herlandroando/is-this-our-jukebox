@@ -16,7 +16,7 @@ import MemberDrawer from "../components/MemberDrawer.vue";
 import UiIcon from "../components/UiIcon.vue";
 import ReactionOverlay from "../components/ReactionOverlay.vue";
 import ReactionDock from "../components/ReactionDock.vue";
-import LeaderboardModal from "../components/rhythm/LeaderboardModal.vue";
+import ChartsWrappedModal, { type StatsModalTab } from "../components/stats/ChartsWrappedModal.vue";
 import RhythmManiaModal from "../components/rhythm/RhythmManiaModal.vue";
 import JukeChanStage from "../components/mascot/JukeChanStage.vue";
 import PersonaCommandRibbon from "../components/persona/PersonaCommandRibbon.vue";
@@ -34,9 +34,8 @@ import TriviaHostSetupModal from "../components/trivia/TriviaHostSetupModal.vue"
 import TriviaModal from "../components/trivia/TriviaModal.vue";
 import LyricBombModal from "../components/lyricbomb/LyricBombModal.vue";
 import BeatSprinterModal from "../components/beatsprinter/BeatSprinterModal.vue";
-import PersonaGameHubModal from "../components/persona/PersonaGameHubModal.vue";
 import ChatLogView from "../components/chat/ChatLogView.vue";
-import type { MemberRole, QueueTrack, SearchResult, TriviaGameSettings } from "../shared/types.ts";
+import type { MemberRole, QueueTrack, SearchResult, StatsTimeframe, TriviaGameSettings } from "../shared/types.ts";
 
 const route = useRoute();
 
@@ -78,19 +77,35 @@ const activeOverlay = ref<HostOverlay>("queue");
 
 const isMemberDrawerOpen = ref(false);
 const isLeaderboardModalOpen = ref(false);
+const chartsInitialTab = ref<StatsModalTab>("overview");
+const chartsInitialTimeframe = ref<StatsTimeframe>("week");
+
+function openChartsModal(tab: StatsModalTab = "overview", tf: StatsTimeframe = "week") {
+  chartsInitialTab.value = tab;
+  chartsInitialTimeframe.value = tf;
+  isLeaderboardModalOpen.value = true;
+}
+
 const isRhythmModalOpen = ref(false);
 const isTriviaHostSetupOpen = ref(false);
 const isTriviaModalOpen = ref(false);
 const isTriviaCreating = ref(false);
 const isLyricBombModalOpen = ref(false);
 const isBeatSprinterModalOpen = ref(false);
-const isGameHubOpen = ref(false);
 const isYouTubeAuthModalOpen = ref(false);
+const isRecentHistoryOpen = ref(false);
 
 const youtubeAuthStatus = computed(() => jukeboxClient.youtubeAuthStatus.value);
 const triviaState = computed(() => jukeboxClient.triviaState.value);
 const lbState = computed(() => jukeboxClient.lyricBombState.value);
 const bsState = computed(() => jukeboxClient.beatSprinterState.value);
+
+const hasActiveArcadeGame = computed(() => {
+  const t = triviaState.value?.status;
+  const lb = lbState.value?.status;
+  const bs = bsState.value?.status;
+  return Boolean((t && t !== "idle") || (lb && lb !== "idle") || (bs && bs !== "idle"));
+});
 
 watch(
   () => jukeboxClient.beatSprinterState.value,
@@ -343,7 +358,6 @@ function bindModalToStack(isOpenRef: { value: boolean }, id: string) {
 
 bindModalToStack(isYouTubeAuthModalOpen, "host-yt-auth");
 bindModalToStack(isMemberDrawerOpen, "host-members");
-bindModalToStack(isGameHubOpen, "host-gamehub");
 bindModalToStack(isLeaderboardModalOpen, "host-leaderboard");
 bindModalToStack(isRhythmModalOpen, "host-rhythm");
 bindModalToStack(isTriviaHostSetupOpen, "host-trivia-setup");
@@ -387,8 +401,9 @@ onBeforeUnmount(() => {
 });
 
 function handleGlobalKeydown(e: KeyboardEvent) {
-  const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
-  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  const target = e.target as HTMLElement | null;
+  const tag = target?.tagName?.toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
   if (e.key === "1") selectChannel("queue");
   else if (e.key === "2") selectChannel("catalog");
   else if (e.key === "3") selectChannel("lyrics");
@@ -578,6 +593,14 @@ function onUpdateGuardrails(patch: Partial<import("../shared/types.ts").RoomGuar
   jukeboxClient.updateGuardrails(patch);
 }
 
+function onUpdateChatMediaSettings(retentionHours: number) {
+  jukeboxClient.updateChatMediaSettings(retentionHours);
+}
+
+function onPurgeChatMedia() {
+  jukeboxClient.purgeAllChatMedia();
+}
+
 function toggleVibeCheck() {
   jukeboxClient.toggleVibeCheck();
 }
@@ -672,7 +695,7 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
               <span>ISTHISOURJUKEBOX</span>
               <button
                 type="button"
-                class="relative px-1.5 py-0.5 rounded bg-[#d4ff00] hover:bg-white text-[#090b10] font-mono font-extrabold text-[10px] cursor-pointer transition-colors"
+                class="relative px-1.5 py-0.5 rounded bg-[#161a25] hover:bg-[#d4ff00] border border-[#d4ff00]/45 text-[#d4ff00] hover:text-[#090b10] font-mono font-extrabold text-[10px] cursor-pointer transition-colors"
                 title="View Changelog & What's New"
                 @click="openChangelog"
               >
@@ -697,28 +720,23 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
             ></span>
             <span class="text-white">{{ status === 'connected' ? 'LIVE ON AIR' : status.toUpperCase() }}</span>
             <span class="text-white/25">•</span>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 tabular-nums cursor-pointer hover:text-white transition-colors"
-              title="View online members & Self Speaker listeners"
-              @click="isMemberDrawerOpen = true"
-            >
+            <span class="inline-flex items-center gap-1.5 tabular-nums">
               <span>{{ members.length || activeListeners }} ONLINE</span>
               <span
                 v-if="headphoneCount > 0"
-                class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-[#00f0ff] text-[#090b10] font-black text-[9px] uppercase tracking-wider"
+                class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-[#00f0ff]/15 text-[#00f0ff] border border-[#00f0ff]/40 font-bold text-[9px] uppercase tracking-wider"
               >
                 <UiIcon name="headphones" :size="9" />
                 <span>{{ headphoneCount }} SELF SPEAKER (~{{ headphoneCount * 128 }}k)</span>
               </span>
-            </button>
+            </span>
           </div>
         </div>
       </div>
 
       <!-- Right: Host Broadcast Action Deck -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
-        <ReactionDock :compact="true" class="hidden 2xl:flex" @openChat="selectChannel('chat')" />
+        <ReactionDock :compact="true" class="hidden 2xl:flex" />
 
         <!-- Stage Focus / TV Mode Toggle -->
         <button
@@ -737,17 +755,16 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
           <span class="hidden sm:inline">{{ activeOverlay === 'none' ? 'CONSOLE' : 'TV FOCUS' }}</span>
         </button>
 
-        <!-- Rhythm Game Leaderboard Button -->
+        <!-- Office Charts, Wrapped & Hall of Fame Button -->
         <button
-          v-if="SHOW_OSU_MODE"
           type="button"
-          class="h-8 px-2.5 bg-[#ffb800] hover:bg-[#ffc933] text-[#090b10] border border-white rounded-lg font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
-          title="View osu!mania 4K Leaderboard"
-          aria-label="View osu!mania 4K Leaderboard"
-          @click="isLeaderboardModalOpen = true"
+          class="h-8 px-2.5 bg-[#161a25] hover:bg-[#ffb800] text-[#f4f6fb] hover:text-[#090b10] border border-white/20 hover:border-[#ffb800] rounded-lg font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000] group"
+          title="Office Charts, Wrapped & Hall of Fame"
+          aria-label="Open Office Charts & Wrapped"
+          @click="openChartsModal('overview')"
         >
-          <UiIcon name="trophy" :size="13" />
-          <span class="hidden md:inline">RANK</span>
+          <UiIcon name="trophy" :size="13" class="text-[#ffb800] group-hover:text-[#090b10] transition-colors" />
+          <span class="hidden md:inline">CHARTS</span>
         </button>
 
         <!-- YouTube Bot Bypass Status & Auth Button -->
@@ -771,53 +788,17 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
           <span>{{ youtubeAuthStatus?.hasCookies ? 'ACTIVE' : 'SIGN IN' }}</span>
         </button>
 
-        <!-- Arcade Game Hub Button -->
-        <button
-          type="button"
-          class="h-8 px-2.5 rounded-lg border border-white/25 bg-[#161a25] hover:bg-[#d4ff00] text-white hover:text-[#090b10] font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
-          title="Open Arcade Minigame Hub"
-          aria-label="Open Arcade Minigame Hub"
-          @click="isGameHubOpen = true"
-        >
-          <UiIcon name="gamepad" :size="14" />
-          <span class="hidden sm:inline">ARCADE</span>
-        </button>
-
         <!-- Room Member Management Drawer Button -->
         <button
           type="button"
-          class="h-8 px-2.5 rounded-lg border border-[#00f0ff]/60 bg-[#00f0ff] hover:bg-white text-[#090b10] font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
-          title="Manage room members & DJ passcode"
-          aria-label="Manage room members & DJ passcode"
+          class="h-8 px-2.5 rounded-lg border border-white/20 hover:border-[#00f0ff] bg-[#161a25] hover:bg-[#00f0ff] text-[#f4f6fb] hover:text-[#090b10] font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000] group"
+          title="Manage room members, guardrails & DJ passcode"
+          aria-label="Manage room members, guardrails & DJ passcode"
           @click="isMemberDrawerOpen = true"
         >
-          <UiIcon name="users" :size="13" />
+          <UiIcon name="users" :size="13" class="text-[#00f0ff] group-hover:text-[#090b10] transition-colors" />
           <span class="tabular-nums font-mono">{{ members.length || activeListeners }}</span>
           <span class="hidden sm:inline">MEMBERS</span>
-        </button>
-
-        <!-- Chat Trigger Button -->
-        <button
-          type="button"
-          class="h-8 px-2.5 rounded-lg border font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000] relative"
-          :class="[
-            activeOverlay === 'chat'
-              ? 'bg-[#00f0ff] text-[#090b10] border-white'
-              : jukeboxClient.unreadChatCount.value > 0
-              ? 'bg-[#ff3366] text-white border-white animate-pulse'
-              : 'bg-[#161a25] text-[#f4f6fb] border-white/20 hover:border-white/50',
-          ]"
-          title="Open Chat & Activity Stream (6)"
-          @click="selectChannel('chat')"
-        >
-          <UiIcon name="message-square" :size="13" />
-          <span class="hidden sm:inline">CHAT</span>
-          <span
-            v-if="jukeboxClient.unreadChatCount.value > 0"
-            class="px-1.5 py-0.5 rounded-full bg-white text-[#ff3366] font-mono font-bold text-[10px] leading-none"
-          >
-            {{ jukeboxClient.unreadChatCount.value > 99 ? '99+' : jukeboxClient.unreadChatCount.value }}
-          </span>
         </button>
       </div>
     </header>
@@ -865,7 +846,6 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
           :personalVolume="volume"
           :hideHeadphoneToggle="true"
           @toggleFavorite="nowPlaying && toggleFavorite(nowPlaying)"
-          @openLyrics="selectChannel('lyrics')"
           @seek="seekTo"
           @togglePlay="togglePlay"
           @skip="skip"
@@ -908,7 +888,7 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
         :class="activeOverlay === 'none' ? 'lg:col-span-5' : 'lg:col-span-7'"
       >
         <!-- Horizontal Tactical Channel Navigation Strip -->
-        <div class="shrink-0 flex flex-wrap items-center gap-1.5 pb-0.5">
+        <div class="zz-channel-dock shrink-0 flex flex-wrap items-center gap-1">
           <PersonaCommandRibbon
             label="Queue"
             icon="list-music"
@@ -943,6 +923,7 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
             icon="gamepad"
             color="red"
             :active="activeOverlay === 'games'"
+            :liveDot="hasActiveArcadeGame"
             shortcut="4"
             :compactTab="true"
             @click="selectChannel('games')"
@@ -1124,8 +1105,20 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
             color="lime"
             :badge="queue.length"
             class="h-full min-h-0"
-            @close="toggleStageFocus"
           >
+            <template #actions>
+              <button
+                v-if="queue.length > 0"
+                type="button"
+                class="h-8 px-2.5 rounded-lg bg-[#d4ff00] hover:bg-white text-[#090b10] border border-white font-display font-bold text-[11px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95 transition-all shadow-[2px_2px_0px_#000]"
+                title="Request a song from the Catalog"
+                @click="selectChannel('catalog')"
+              >
+                <UiIcon name="plus" :size="12" :strokeWidth="2.5" />
+                <span>Request</span>
+              </button>
+            </template>
+
             <div class="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-4">
               <!-- Embedded Compact QR Share Banner -->
               <QrPanel
@@ -1178,24 +1171,34 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
                 />
               </transition-group>
 
-              <!-- Recently Played History Shelf -->
+              <!-- Collapsible Recently Played History Shelf -->
               <div
                 v-if="history.length > 0"
-                class="bg-[#161a25] border border-white/15 rounded-xl p-4 flex flex-col gap-3"
+                class="bg-[#161a25] border border-white/15 rounded-xl p-3.5 flex flex-col gap-3"
               >
-                <div class="flex items-center justify-between gap-2 flex-wrap border-b border-white/10 pb-2.5">
-                  <div class="flex items-center gap-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    class="flex items-center gap-2 text-left cursor-pointer group"
+                    @click="isRecentHistoryOpen = !isRecentHistoryOpen"
+                  >
                     <span class="w-2 h-2 rounded-full bg-[#00f0ff]"></span>
-                    <h3 class="font-display text-xs sm:text-sm font-bold uppercase tracking-wider text-white">
+                    <h3 class="font-display text-xs sm:text-sm font-bold uppercase tracking-wider text-white group-hover:text-[#00f0ff] transition-colors">
                       RECENTLY PLAYED
                     </h3>
                     <span class="text-[10px] font-mono font-bold text-[#00f0ff] uppercase tabular-nums">
                       {{ history.length }} TRACKS
                     </span>
-                  </div>
+                    <UiIcon
+                      :name="isRecentHistoryOpen ? 'chevron-up' : 'chevron-down'"
+                      :size="13"
+                      class="text-[#9ba3b8] group-hover:text-white"
+                    />
+                  </button>
 
                   <div class="flex items-center gap-1.5">
                     <button
+                      v-if="isRecentHistoryOpen"
                       type="button"
                       class="px-2 py-1 rounded bg-[#090b10] border border-white/15 hover:border-[#ffb800] text-[10px] font-display font-bold uppercase text-[#ffb800] flex items-center gap-1 cursor-pointer"
                       title="Save recent tracks into an Office Playlist"
@@ -1209,12 +1212,12 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
                       class="px-2 py-1 rounded bg-[#090b10] border border-white/15 hover:border-[#00f0ff] text-[10px] font-display font-bold uppercase text-[#00f0ff] cursor-pointer"
                       @click="openCatalogSection('recents')"
                     >
-                      Full History →
+                      Recents →
                     </button>
                   </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <div v-if="isRecentHistoryOpen" class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2.5 border-t border-white/10">
                   <div
                     v-for="item in history.slice(0, 8)"
                     :key="item.queueId"
@@ -1274,7 +1277,6 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
             icon="sparkles"
             color="cyan"
             class="h-full min-h-0"
-            @close="toggleStageFocus"
           >
             <CatalogView
               class="flex-1 min-h-0 overflow-y-auto pr-1"
@@ -1294,7 +1296,6 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
             icon="mic"
             color="lime"
             class="h-full min-h-0"
-            @close="toggleStageFocus"
           >
             <LyricsView
               class="flex-1 min-h-0 h-full"
@@ -1305,8 +1306,8 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
               :canSeek="true"
               :karaokeEnabled="karaokeEnabled"
               :karaokeLevel="karaokeLevel"
+              :hideTransportFooter="true"
               @seek="seekTo"
-              @back="selectChannel('queue')"
             />
           </PersonaOverlayPanel>
 
@@ -1318,7 +1319,6 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
             icon="gamepad"
             color="red"
             class="h-full min-h-0"
-            @close="toggleStageFocus"
           >
             <PersonaGameCatalogView
               class="flex-1 min-h-0 overflow-y-auto pr-1"
@@ -1329,7 +1329,7 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
               @openLyricBomb="onOpenLyricBombHost"
               @openBeatSprinter="onOpenBeatSprinterHost"
               @openRhythm="isRhythmModalOpen = true"
-              @openLeaderboard="isLeaderboardModalOpen = true"
+              @openLeaderboard="openChartsModal('arcade')"
             />
           </PersonaOverlayPanel>
 
@@ -1341,7 +1341,6 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
             icon="sliders"
             color="cyan"
             class="h-full min-h-0"
-            @close="toggleStageFocus"
           >
             <div class="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-3.5">
               <!-- Card 1: Auto-Radio DJ -->
@@ -1592,13 +1591,6 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
                 <div class="flex items-center gap-2 shrink-0 flex-wrap">
                   <button
                     type="button"
-                    class="h-9 px-3 rounded-lg bg-[#090b10] hover:border-[#00f0ff] border border-white/20 text-xs font-display font-bold uppercase text-[#00f0ff] cursor-pointer"
-                    @click="openChangelog"
-                  >
-                    Changelog
-                  </button>
-                  <button
-                    type="button"
                     class="h-9 px-3.5 rounded-lg bg-[#ffb800] hover:bg-white text-[#090b10] border border-white font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
                     @click="jukeboxClient.forceReloadClients(`Updated to v${appVersion}`)"
                   >
@@ -1618,13 +1610,13 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
             icon="message-square"
             color="cyan"
             class="h-full min-h-0"
-            @close="toggleStageFocus"
           >
             <ChatLogView
               class="flex-1 min-h-0 h-full"
               :currentClientId="currentClientId"
               myRole="host"
               nickname="Host DJ"
+              @openWrapped="(tf) => openChartsModal('wrapped', tf || 'week')"
             />
           </PersonaOverlayPanel>
         </div>
@@ -1639,11 +1631,14 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
       :isAdmin="true"
       :djPasscode="jukeboxClient.djPasscode.value"
       :guardrails="guardrails"
+      :chatMedia="jukeboxClient.chatMediaStatus.value"
       @close="isMemberDrawerOpen = false"
       @setRole="onSetRole"
       @setDjPasscode="onSetDjPasscode"
       @resetAllRoles="onResetAllRoles"
       @updateGuardrails="onUpdateGuardrails"
+      @updateChatMediaSettings="onUpdateChatMediaSettings"
+      @purgeChatMedia="onPurgeChatMedia"
     />
 
     <!-- Immersive Floating Reaction & Shoutout Stream Stage -->
@@ -1665,25 +1660,16 @@ function onMilestoneSurge(payload: { combo: number; emoji: string }) {
       :onClose="() => isRhythmModalOpen = false"
     />
 
-    <!-- Office Rhythm Leaderboard Modal -->
-    <LeaderboardModal
+    <!-- Office Charts, Wrapped & Unified Hall of Fame Modal -->
+    <ChartsWrappedModal
       :isOpen="isLeaderboardModalOpen"
-      :currentTrack="nowPlaying"
+      :initialTab="chartsInitialTab"
+      :initialTimeframe="chartsInitialTimeframe"
+      :currentClientId="currentClientId"
+      :nickname="hostNickname"
+      :isHostOrDj="true"
+      myRole="host"
       :onClose="() => isLeaderboardModalOpen = false"
-    />
-
-    <!-- Arcade Hub Modal -->
-    <PersonaGameHubModal
-      :isOpen="isGameHubOpen"
-      :isDjOrHost="true"
-      :triviaState="triviaState"
-      :showOsuMode="SHOW_OSU_MODE"
-      @close="isGameHubOpen = false"
-      @openTrivia="onOpenTriviaHost"
-      @openLyricBomb="onOpenLyricBombHost"
-      @openBeatSprinter="onOpenBeatSprinterHost"
-      @openRhythm="isRhythmModalOpen = true"
-      @openLeaderboard="isLeaderboardModalOpen = true"
     />
 
     <!-- Lyric Bomb Game Modal -->

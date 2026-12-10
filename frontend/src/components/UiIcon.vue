@@ -59,7 +59,13 @@ export type IconName =
   | "unlock"
   | "mic-off"
   | "camera"
-  | "square";
+  | "square"
+  | "bar-chart"
+  | "award"
+  | "download"
+  | "share-2"
+  | "chevron-left"
+  | "smile-plus";
 
 const props = withDefaults(
   defineProps<{
@@ -481,6 +487,50 @@ const pixelSize = computed(() => {
     <!-- square -->
     <g v-else-if="name === 'square'">
       <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
+    </g>
+
+    <!-- bar-chart -->
+    <g v-else-if="name === 'bar-chart'">
+      <line x1="12" y1="20" x2="12" y2="10" />
+      <line x1="18" y1="20" x2="18" y2="4" />
+      <line x1="6" y1="20" x2="6" y2="16" />
+    </g>
+
+    <!-- award -->
+    <g v-else-if="name === 'award'">
+      <circle cx="12" cy="8" r="6" />
+      <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+    </g>
+
+    <!-- download -->
+    <g v-else-if="name === 'download'">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </g>
+
+    <!-- share-2 -->
+    <g v-else-if="name === 'share-2'">
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+      <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+    </g>
+
+    <!-- chevron-left -->
+    <g v-else-if="name === 'chevron-left'">
+      <path d="m15 18-6-6 6-6" />
+    </g>
+
+    <!-- smile-plus -->
+    <g v-else-if="name === 'smile-plus'">
+      <path d="M22 11v1a10 10 0 1 1-9-10" />
+      <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+      <line x1="9" y1="9" x2="9.01" y2="9" />
+      <line x1="15" y1="9" x2="15.01" y2="9" />
+      <path d="M16 5h6" />
+      <path d="M19 2v6" />
     </g>
   </svg>
 </template>

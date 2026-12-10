@@ -2,6 +2,8 @@ import { ref, shallowRef } from "vue";
 import type {
   AutoMixSeedConfig,
   ChatGifMetadata,
+  ChatMediaStatus,
+  ChatMessageReactionSummary,
   ClientMessage,
   FavoriteTrack,
   MemberRole,
@@ -56,10 +58,12 @@ export class JukeboxClient {
 
   // Chat State
   public unreadChatCount = ref(0);
+  public chatMediaStatus = ref<ChatMediaStatus | null>(null);
 
   // Live Stage Mic State
   public voiceStage = ref<VoiceStageState>({
     speakers: [],
+    listeners: [],
     listenerCount: 0,
     maxSpeakers: 4,
     locked: false,
@@ -83,6 +87,12 @@ export class JukeboxClient {
   private reactionListeners = new Set<(reaction: ReactionBroadcastItem) => void>();
   private shoutoutListeners = new Set<(shoutout: ShoutoutBroadcastItem) => void>();
   private chatListeners = new Set<(msg: ChatMessage) => void>();
+  private chatMediaPurgedListeners = new Set<
+    (payload: { all?: boolean; mediaIds: string[]; messageIds: number[]; status: ChatMediaStatus }) => void
+  >();
+  private chatReactionsUpdatedListeners = new Set<
+    (payload: { messageId: number; reactions: ChatMessageReactionSummary[] }) => void
+  >();
   private voiceSignalListeners = new Set<(payload: { fromClientId: string; signal: VoiceSignalPayload }) => void>();
   private voiceListenersSyncListeners = new Set<(listenerIds: string[]) => void>();
   private voiceListenerJoinedListeners = new Set<(listenerId: string) => void>();
@@ -323,6 +333,15 @@ export class JukeboxClient {
 
       case "stateSync":
         this.state.value = msg.state;
+        if (msg.state.chatMedia) {
+          this.chatMediaStatus.value = msg.state.chatMedia;
+        }
+        if (msg.state.voiceStage) {
+          this.voiceStage.value = {
+            ...msg.state.voiceStage,
+            listeners: msg.state.voiceStage.listeners || [],
+          };
+        }
         if (msg.state.currentTime !== undefined) {
           this.currentTime.value = msg.state.currentTime;
         }
@@ -438,8 +457,36 @@ export class JukeboxClient {
         }
         break;
 
+      case "chat:mediaStatusUpdated":
+        this.chatMediaStatus.value = msg.status;
+        break;
+
+      case "chat:mediaPurged":
+        this.chatMediaStatus.value = msg.status;
+        for (const cb of this.chatMediaPurgedListeners) {
+          cb({
+            all: msg.all,
+            mediaIds: msg.mediaIds || [],
+            messageIds: msg.messageIds || [],
+            status: msg.status,
+          });
+        }
+        break;
+
+      case "chat:reactionsUpdated":
+        for (const cb of this.chatReactionsUpdatedListeners) {
+          cb({
+            messageId: msg.messageId,
+            reactions: msg.reactions || [],
+          });
+        }
+        break;
+
       case "voice:stateSync":
-        this.voiceStage.value = msg.state;
+        this.voiceStage.value = {
+          ...msg.state,
+          listeners: msg.state.listeners || [],
+        };
         break;
 
       case "voice:listenersSync":
@@ -719,6 +766,32 @@ export class JukeboxClient {
   public onChat(cb: (msg: ChatMessage) => void): () => void {
     this.chatListeners.add(cb);
     return () => this.chatListeners.delete(cb);
+  }
+
+  public onChatMediaPurged(
+    cb: (payload: { all?: boolean; mediaIds: string[]; messageIds: number[]; status: ChatMediaStatus }) => void
+  ): () => void {
+    this.chatMediaPurgedListeners.add(cb);
+    return () => this.chatMediaPurgedListeners.delete(cb);
+  }
+
+  public onChatReactionsUpdated(
+    cb: (payload: { messageId: number; reactions: ChatMessageReactionSummary[] }) => void
+  ): () => void {
+    this.chatReactionsUpdatedListeners.add(cb);
+    return () => this.chatReactionsUpdatedListeners.delete(cb);
+  }
+
+  public updateChatMediaSettings(retentionHours: number) {
+    this.send({ type: "chat:updateMediaSettings", retentionHours, token: this.token || undefined });
+  }
+
+  public purgeAllChatMedia() {
+    this.send({ type: "chat:purgeAllMedia", token: this.token || undefined });
+  }
+
+  public toggleChatReaction(messageId: number, emoji: string) {
+    this.send({ type: "chat:toggleReaction", messageId, emoji });
   }
 
   public sendChat(
@@ -1145,6 +1218,14 @@ export class JukeboxClient {
     this.send({
       type: "admin:forceReloadClients",
       reason,
+      token: this.token || undefined,
+    });
+  }
+
+  public shareWrappedRecap(timeframe: import("./types.ts").StatsTimeframe) {
+    this.send({
+      type: "wrapped:share",
+      timeframe,
       token: this.token || undefined,
     });
   }

@@ -148,6 +148,7 @@ export class QueueStore {
   private toastListeners: Set<ToastListener> = new Set();
   private guardrails: RoomGuardrails = { ...DEFAULT_ROOM_GUARDRAILS };
   private vibeCheckVoters = new Set<string>();
+  private currentTrackReactions = 0;
   private preResolveQueue: string[] = [];
   private activePreResolves = 0;
   private readonly MAX_CONCURRENT_PRE_RESOLVES = 2;
@@ -913,20 +914,34 @@ export class QueueStore {
     return true;
   }
 
+  public recordReactionForCurrentTrack(): void {
+    if (this.nowPlaying) {
+      this.currentTrackReactions += 1;
+    }
+  }
+
   /**
    * Advance to the next track.
    */
-  public async nextTrack(): Promise<void> {
+  public async nextTrack(options?: { wasVibeSkipped?: boolean }): Promise<void> {
     this.vibeCheckVoters.clear();
 
     if (this.nowPlaying) {
       this.nowPlaying.status = "played";
       this.history.unshift(this.nowPlaying);
       autoDj.markPlayed(this.nowPlaying.id);
-      jukeboxDb.recordTrackPlayed(this.nowPlaying);
+      jukeboxDb.recordTrackPlayed(this.nowPlaying, {
+        clientId: getTrackRequesterClientId(this.nowPlaying),
+        reactionsCount: this.currentTrackReactions,
+        wasVibeSkipped: Boolean(options?.wasVibeSkipped),
+        wasAutoDj: isAutoDjTrack(this.nowPlaying),
+      });
+      this.currentTrackReactions = 0;
       if (this.history.length > 20) {
         this.history = this.history.slice(0, 20);
       }
+    } else {
+      this.currentTrackReactions = 0;
     }
 
     if (this.queue.length > 0) {
@@ -1362,7 +1377,7 @@ export class QueueStore {
     if (this.vibeCheckVoters.size >= required) {
       const skippedTitle = this.nowPlaying.title;
       this.vibeCheckVoters.clear();
-      await this.nextTrack();
+      await this.nextTrack({ wasVibeSkipped: true });
       return {
         success: true,
         hasVoted: false,
@@ -1391,7 +1406,7 @@ export class QueueStore {
       if (this.vibeCheckVoters.size >= required) {
         const skippedTitle = this.nowPlaying.title;
         this.vibeCheckVoters.clear();
-        await this.nextTrack();
+        await this.nextTrack({ wasVibeSkipped: true });
         return { skipped: true, skippedTitle };
       }
     }

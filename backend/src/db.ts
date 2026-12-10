@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import type {
   AutoMixSeedConfig,
   ChatMessage,
+  ChatMessageReactionSummary,
   FavoriteTrack,
   MemberRole,
   OfficePlaylistAccent,
@@ -17,6 +18,18 @@ import type {
   SearchResult,
   TrackMood,
 } from "./types.ts";
+
+export interface ChatMediaRecord {
+  id: string;
+  messageId: number | null;
+  kind: "image" | "voice";
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: number;
+  expiresAt: number;
+  deletedAt: number | null;
+}
 
 export const ROLE_INACTIVITY_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours
 
@@ -124,6 +137,7 @@ const NOT_TESTING_TRACK_SQL = `(
 
 class JukeboxDatabase {
   private db: Database;
+  private readonly dbPath: string;
   private clearQueueStmt!: ReturnType<Database["prepare"]>;
   private saveQueueStmt!: ReturnType<Database["prepare"]>;
   private loadQueueStmt!: ReturnType<Database["prepare"]>;
@@ -144,6 +158,7 @@ class JukeboxDatabase {
       process.argv.some((arg) => arg === "test" || arg.endsWith(".test.ts"));
     const defaultPath = isTestEnv ? ":memory:" : join(process.cwd(), "data", "jukebox.db");
     const dbPath = process.env.JUKEBOX_DB_PATH || defaultPath;
+    this.dbPath = dbPath;
 
     if (dbPath !== ":memory:") {
       const dir = dirname(dbPath);
@@ -159,6 +174,11 @@ class JukeboxDatabase {
     this.initTables();
     this.initStatements();
     this.purgeTestingTracks();
+  }
+
+  public getDataDir(): string | null {
+    if (!this.dbPath || this.dbPath === ":memory:") return null;
+    return dirname(this.dbPath);
   }
 
   private initStatements() {
@@ -188,8 +208,9 @@ class JukeboxDatabase {
     this.recordTrackStmt = this.db.prepare(`
       INSERT INTO track_stats (
         id, provider, permalink, title, artist,
-        thumbnail, duration, requested_by, client_id, played_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        thumbnail, duration, requested_by, client_id, played_at,
+        votes_count, reactions_count, was_vibe_skipped, was_auto_dj, mood
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     this.saveMetaStmt = this.db.prepare(`
@@ -286,6 +307,40 @@ class JukeboxDatabase {
       CREATE INDEX IF NOT EXISTS idx_track_stats_id ON track_stats (id);
       CREATE INDEX IF NOT EXISTS idx_track_stats_client ON track_stats (client_id);
       CREATE INDEX IF NOT EXISTS idx_track_stats_played_at ON track_stats (played_at DESC);
+    `);
+
+    const trackStatsMigrations = [
+      "ALTER TABLE track_stats ADD COLUMN votes_count INTEGER NOT NULL DEFAULT 1",
+      "ALTER TABLE track_stats ADD COLUMN reactions_count INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE track_stats ADD COLUMN was_vibe_skipped INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE track_stats ADD COLUMN was_auto_dj INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE track_stats ADD COLUMN mood TEXT",
+    ];
+    for (const sql of trackStatsMigrations) {
+      try {
+        this.db.run(sql);
+      } catch {}
+    }
+
+    // 3b. Unified Arcade Match Results (Trivia, Lyric Bomb, Beat Sprinter)
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS arcade_match_results (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        match_id TEXT NOT NULL,
+        game_type TEXT NOT NULL,
+        client_id TEXT NOT NULL,
+        nickname TEXT NOT NULL,
+        placement INTEGER NOT NULL,
+        score INTEGER NOT NULL DEFAULT 0,
+        trophy_points INTEGER NOT NULL DEFAULT 0,
+        is_winner INTEGER NOT NULL DEFAULT 0,
+        player_count INTEGER NOT NULL DEFAULT 1,
+        stats_json TEXT DEFAULT '{}',
+        played_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_arcade_results_game_time ON arcade_match_results (game_type, played_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_arcade_results_client ON arcade_match_results (client_id, played_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_arcade_results_match ON arcade_match_results (match_id);
     `);
 
     // 4. Server Metadata (auto-dj, passcode, volume, etc.)
@@ -471,6 +526,33 @@ class JukeboxDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_client_favorites_track ON client_favorites (track_id);
       CREATE INDEX IF NOT EXISTS idx_client_favorites_created ON client_favorites (client_id, created_at DESC);
+
+      -- 13. Compressed Chat Media Storage (TTL + Disk Cap Index)
+      CREATE TABLE IF NOT EXISTS chat_media (
+        id TEXT PRIMARY KEY,
+        message_id INTEGER,
+        kind TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        deleted_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_chat_media_expires ON chat_media (deleted_at, expires_at ASC);
+      CREATE INDEX IF NOT EXISTS idx_chat_media_created ON chat_media (deleted_at, created_at ASC);
+      CREATE INDEX IF NOT EXISTS idx_chat_media_message ON chat_media (message_id);
+
+      -- 14. Per-Message Emoji Reactions
+      CREATE TABLE IF NOT EXISTS chat_message_reactions (
+        message_id INTEGER NOT NULL,
+        emoji TEXT NOT NULL,
+        client_id TEXT NOT NULL,
+        nickname TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (message_id, emoji, client_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_chat_reactions_msg ON chat_message_reactions (message_id, created_at ASC);
     `);
   }
 
@@ -619,11 +701,40 @@ class JukeboxDatabase {
 
   // --- Track History & Play Count Statistics ---
 
-  public recordTrackPlayed(track: QueueTrack, clientId?: string) {
-    const resolvedClientId = clientId || (track.voters && track.voters[0]?.clientId) || undefined;
+  public recordTrackPlayed(
+    track: QueueTrack,
+    clientIdOrOptions?:
+      | string
+      | {
+          clientId?: string;
+          reactionsCount?: number;
+          wasVibeSkipped?: boolean;
+          wasAutoDj?: boolean;
+          playedAt?: number;
+        }
+  ) {
+    const opts =
+      typeof clientIdOrOptions === "string"
+        ? { clientId: clientIdOrOptions }
+        : clientIdOrOptions || {};
+    const resolvedClientId =
+      opts.clientId ||
+      track.requestedByClientId ||
+      (track.voters && track.voters[0]?.clientId) ||
+      undefined;
     if (isTestingTrack({ ...track, clientId: resolvedClientId })) {
       return;
     }
+    const votesCount = Math.max(1, Math.round(Number(track.votes || 1)));
+    const reactionsCount = Math.max(0, Math.round(Number(opts.reactionsCount || 0)));
+    const wasVibeSkipped = opts.wasVibeSkipped ? 1 : 0;
+    const wasAutoDj = opts.wasAutoDj ? 1 : 0;
+    const mood = track.mood || null;
+    const playedAt =
+      typeof opts.playedAt === "number" && Number.isFinite(opts.playedAt)
+        ? Math.round(opts.playedAt)
+        : Date.now();
+
     try {
       this.recordTrackStmt.run(
         track.id,
@@ -635,7 +746,12 @@ class JukeboxDatabase {
         track.duration || 0,
         track.requestedBy || "Auto-DJ 🎧",
         resolvedClientId || null,
-        Date.now()
+        playedAt,
+        votesCount,
+        reactionsCount,
+        wasVibeSkipped,
+        wasAutoDj,
+        mood
       );
     } catch (err) {
       console.error("[db] Error recording track stats:", err);
@@ -1898,6 +2014,285 @@ class JukeboxDatabase {
 
   // --- Chat Messages & Activity Log Persistence ---
 
+  private normalizeChatMetadataForRead(
+    rawMetadata: Record<string, any> | null | undefined,
+    nowMs: number
+  ): Record<string, any> {
+    const metadata = rawMetadata && typeof rawMetadata === "object" ? { ...rawMetadata } : {};
+    for (const key of ["ephemeralImage", "ephemeralVoice"] as const) {
+      const entry = metadata[key];
+      if (!entry || typeof entry !== "object") continue;
+      const isExpired =
+        entry.expired === true ||
+        (typeof entry.expiresAt === "number" && entry.expiresAt <= nowMs);
+      if (isExpired) {
+        const cleaned = { ...entry, expired: true };
+        delete cleaned.mediaUrl;
+        delete cleaned.dataUrl;
+        metadata[key] = cleaned;
+      }
+    }
+    return metadata;
+  }
+
+  private mapChatMediaRow(r: any): ChatMediaRecord {
+    return {
+      id: r.id,
+      messageId: typeof r.message_id === "number" ? r.message_id : null,
+      kind: r.kind === "voice" ? "voice" : "image",
+      fileName: r.file_name,
+      mimeType: r.mime_type,
+      sizeBytes: Number(r.size_bytes) || 0,
+      createdAt: Number(r.created_at) || 0,
+      expiresAt: Number(r.expires_at) || 0,
+      deletedAt: typeof r.deleted_at === "number" ? r.deleted_at : null,
+    };
+  }
+
+  public insertChatMedia(rec: Omit<ChatMediaRecord, "deletedAt">): void {
+    this.db
+      .prepare(`
+        INSERT INTO chat_media (
+          id, message_id, kind, file_name, mime_type, size_bytes, created_at, expires_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+      `)
+      .run(
+        rec.id,
+        rec.messageId ?? null,
+        rec.kind,
+        rec.fileName,
+        rec.mimeType,
+        rec.sizeBytes,
+        rec.createdAt,
+        rec.expiresAt
+      );
+  }
+
+  public attachChatMediaMessageId(mediaId: string, messageId: number): void {
+    this.db
+      .prepare("UPDATE chat_media SET message_id = ? WHERE id = ?")
+      .run(messageId, mediaId);
+  }
+
+  public getActiveChatMedia(mediaId: string): ChatMediaRecord | null {
+    const r = this.db
+      .prepare("SELECT * FROM chat_media WHERE id = ? AND deleted_at IS NULL LIMIT 1")
+      .get(mediaId) as any;
+    return r ? this.mapChatMediaRow(r) : null;
+  }
+
+  public listExpiredChatMedia(nowMs: number = Date.now()): ChatMediaRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM chat_media WHERE deleted_at IS NULL AND expires_at <= ? ORDER BY expires_at ASC")
+      .all(nowMs) as any[];
+    return rows.map((r) => this.mapChatMediaRow(r));
+  }
+
+  public listOldestActiveChatMedia(excludeId?: string): ChatMediaRecord[] {
+    const rows = excludeId
+      ? (this.db
+          .prepare("SELECT * FROM chat_media WHERE deleted_at IS NULL AND id != ? ORDER BY created_at ASC")
+          .all(excludeId) as any[])
+      : (this.db
+          .prepare("SELECT * FROM chat_media WHERE deleted_at IS NULL ORDER BY created_at ASC")
+          .all() as any[]);
+    return rows.map((r) => this.mapChatMediaRow(r));
+  }
+
+  public listAllActiveChatMedia(): ChatMediaRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM chat_media WHERE deleted_at IS NULL ORDER BY created_at ASC")
+      .all() as any[];
+    return rows.map((r) => this.mapChatMediaRow(r));
+  }
+
+  public markChatMediaDeleted(mediaIds: string[], deletedAt: number = Date.now()): number[] {
+    if (!mediaIds || mediaIds.length === 0) return [];
+    const deletedSet = new Set(mediaIds);
+    const affectedMessageIds = new Set<number>();
+
+    const tx = this.db.transaction(() => {
+      const selectMediaStmt = this.db.prepare(
+        "SELECT message_id FROM chat_media WHERE id = ? AND deleted_at IS NULL LIMIT 1"
+      );
+      const markMediaStmt = this.db.prepare(
+        "UPDATE chat_media SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL"
+      );
+
+      for (const id of deletedSet) {
+        const row = selectMediaStmt.get(id) as { message_id?: number | null } | null;
+        if (!row) continue;
+        markMediaStmt.run(deletedAt, id);
+        if (typeof row.message_id === "number" && row.message_id > 0) {
+          affectedMessageIds.add(row.message_id);
+        }
+      }
+
+      if (affectedMessageIds.size > 0) {
+        const selectMsgStmt = this.db.prepare(
+          "SELECT metadata_json FROM chat_messages WHERE id = ? LIMIT 1"
+        );
+        const updateMsgStmt = this.db.prepare(
+          "UPDATE chat_messages SET metadata_json = ? WHERE id = ?"
+        );
+
+        for (const msgId of affectedMessageIds) {
+          const msgRow = selectMsgStmt.get(msgId) as { metadata_json?: string } | null;
+          if (!msgRow) continue;
+          let meta: Record<string, any> = {};
+          try {
+            meta = msgRow.metadata_json ? JSON.parse(msgRow.metadata_json) : {};
+          } catch {
+            meta = {};
+          }
+
+          let modified = false;
+          for (const key of ["ephemeralImage", "ephemeralVoice"] as const) {
+            const entry = meta[key];
+            if (!entry || typeof entry !== "object") continue;
+            if (!entry.mediaId || deletedSet.has(entry.mediaId)) {
+              const cleaned = { ...entry, expired: true };
+              delete cleaned.mediaUrl;
+              delete cleaned.dataUrl;
+              meta[key] = cleaned;
+              modified = true;
+            }
+          }
+
+          if (modified) {
+            updateMsgStmt.run(JSON.stringify(meta), msgId);
+          }
+        }
+      }
+    });
+
+    tx();
+    return Array.from(affectedMessageIds);
+  }
+
+  public getChatMediaStats(nowMs: number = Date.now()): {
+    activeCount: number;
+    activeBytes: number;
+    nextExpiryAt: number | null;
+  } {
+    try {
+      const row = this.db
+        .prepare(`
+          SELECT
+            COUNT(*) AS cnt,
+            COALESCE(SUM(size_bytes), 0) AS total_bytes,
+            MIN(expires_at) AS next_exp
+          FROM chat_media
+          WHERE deleted_at IS NULL AND expires_at > ?
+        `)
+        .get(nowMs) as { cnt?: number; total_bytes?: number; next_exp?: number | null } | null;
+      return {
+        activeCount: Number(row?.cnt || 0),
+        activeBytes: Number(row?.total_bytes || 0),
+        nextExpiryAt: typeof row?.next_exp === "number" ? row.next_exp : null,
+      };
+    } catch (err) {
+      console.error("[db] Error reading chat media stats:", err);
+      return { activeCount: 0, activeBytes: 0, nextExpiryAt: null };
+    }
+  }
+
+  public getReactionsForMessages(messageIds: number[]): Map<number, ChatMessageReactionSummary[]> {
+    const result = new Map<number, ChatMessageReactionSummary[]>();
+    const validIds = Array.from(new Set(messageIds.filter((id) => Number.isFinite(id) && id > 0)));
+    if (validIds.length === 0) return result;
+
+    try {
+      const placeholders = validIds.map(() => "?").join(", ");
+      const rows = this.db
+        .prepare(`
+          SELECT message_id, emoji, client_id, nickname, created_at
+          FROM chat_message_reactions
+          WHERE message_id IN (${placeholders})
+          ORDER BY created_at ASC
+        `)
+        .all(...validIds) as Array<{
+        message_id: number;
+        emoji: string;
+        client_id: string;
+        nickname: string;
+        created_at: number;
+      }>;
+
+      const perMsgEmoji = new Map<number, Map<string, ChatMessageReactionSummary>>();
+      for (const r of rows) {
+        let emojiMap = perMsgEmoji.get(r.message_id);
+        if (!emojiMap) {
+          emojiMap = new Map();
+          perMsgEmoji.set(r.message_id, emojiMap);
+        }
+        let summary = emojiMap.get(r.emoji);
+        if (!summary) {
+          summary = { emoji: r.emoji, count: 0, clientIds: [], nicknames: [] };
+          emojiMap.set(r.emoji, summary);
+        }
+        summary.count++;
+        summary.clientIds.push(r.client_id);
+        summary.nicknames.push(r.nickname);
+      }
+
+      for (const [msgId, emojiMap] of perMsgEmoji) {
+        result.set(msgId, Array.from(emojiMap.values()));
+      }
+      return result;
+    } catch (err) {
+      console.error("[db] Error loading chat reactions:", err);
+      return result;
+    }
+  }
+
+  public toggleChatReaction(input: {
+    messageId: number;
+    emoji: string;
+    clientId: string;
+    nickname: string;
+  }): { ok: boolean; added: boolean; reactions: ChatMessageReactionSummary[] } {
+    try {
+      if (!Number.isFinite(input.messageId) || input.messageId <= 0 || !input.clientId || !input.emoji) {
+        return { ok: false, added: false, reactions: [] };
+      }
+
+      const exists = this.db
+        .prepare("SELECT id FROM chat_messages WHERE id = ? LIMIT 1")
+        .get(input.messageId) as { id: number } | null;
+      if (!exists) {
+        return { ok: false, added: false, reactions: [] };
+      }
+
+      const existing = this.db
+        .prepare(
+          "SELECT 1 FROM chat_message_reactions WHERE message_id = ? AND emoji = ? AND client_id = ? LIMIT 1"
+        )
+        .get(input.messageId, input.emoji, input.clientId);
+
+      let added = false;
+      if (existing) {
+        this.db
+          .prepare("DELETE FROM chat_message_reactions WHERE message_id = ? AND emoji = ? AND client_id = ?")
+          .run(input.messageId, input.emoji, input.clientId);
+        added = false;
+      } else {
+        this.db
+          .prepare(
+            "INSERT INTO chat_message_reactions (message_id, emoji, client_id, nickname, created_at) VALUES (?, ?, ?, ?, ?)"
+          )
+          .run(input.messageId, input.emoji, input.clientId, input.nickname || "Anonymous", Date.now());
+        added = true;
+      }
+
+      const reactions = this.getReactionsForMessages([input.messageId]).get(input.messageId) ?? [];
+      return { ok: true, added, reactions };
+    } catch (err) {
+      console.error("[db] Error toggling chat reaction:", err);
+      return { ok: false, added: false, reactions: [] };
+    }
+  }
+
   public saveChatMessage(msg: {
     clientId?: string;
     nickname: string;
@@ -1929,6 +2324,7 @@ class JukeboxDatabase {
       type: msg.type,
       text: msg.text,
       metadata: msg.metadata || {},
+      reactions: [],
       createdAt: now,
     };
   }
@@ -1966,11 +2362,14 @@ class JukeboxDatabase {
       const rows = this.db.prepare(query).all(...params) as any[];
       const hasMore = rows.length > limit;
       const pagedRows = hasMore ? rows.slice(0, limit) : rows;
+      const nowMs = Date.now();
+      const orderedRows = pagedRows.reverse();
+      const reactionsMap = this.getReactionsForMessages(orderedRows.map((r) => r.id));
 
       // Map rows to ChatMessage and sort chronologically (oldest to newest for feed display)
-      const messages: ChatMessage[] = pagedRows
-        .reverse()
-        .map((r) => ({
+      const messages: ChatMessage[] = orderedRows.map((r) => {
+        const parsedMeta = r.metadata_json ? JSON.parse(r.metadata_json) : {};
+        return {
           id: r.id,
           clientId: r.client_id || undefined,
           nickname: r.nickname,
@@ -1978,9 +2377,11 @@ class JukeboxDatabase {
           category: r.category,
           type: r.type,
           text: r.text,
-          metadata: r.metadata_json ? JSON.parse(r.metadata_json) : {},
+          metadata: this.normalizeChatMetadataForRead(parsedMeta, nowMs),
+          reactions: reactionsMap.get(r.id) ?? [],
           createdAt: r.created_at,
-        }));
+        };
+      });
 
       return { messages, hasMore };
     } catch (err) {
@@ -1994,6 +2395,9 @@ class JukeboxDatabase {
       if (!Number.isFinite(id) || id <= 0) return null;
       const r = this.db.prepare("SELECT * FROM chat_messages WHERE id = ? LIMIT 1").get(id) as any;
       if (!r) return null;
+      const nowMs = Date.now();
+      const parsedMeta = r.metadata_json ? JSON.parse(r.metadata_json) : {};
+      const reactions = this.getReactionsForMessages([r.id]).get(r.id) ?? [];
       return {
         id: r.id,
         clientId: r.client_id || undefined,
@@ -2002,7 +2406,8 @@ class JukeboxDatabase {
         category: r.category,
         type: r.type,
         text: r.text,
-        metadata: r.metadata_json ? JSON.parse(r.metadata_json) : {},
+        metadata: this.normalizeChatMetadataForRead(parsedMeta, nowMs),
+        reactions,
         createdAt: r.created_at,
       };
     } catch (err) {
@@ -2328,6 +2733,239 @@ class JukeboxDatabase {
       return rows.map((r) => r.client_id);
     } catch (err) {
       console.error("[db] Error pruning expired role sessions:", err);
+      return [];
+    }
+  }
+
+  // --- Office Charts, Wrapped & Unified Arcade Hall of Fame ---
+
+  public recordArcadeMatch(input: {
+    gameType: "trivia" | "lyricbomb" | "beatsprinter";
+    players: Array<{
+      clientId: string;
+      nickname: string;
+      placement: number;
+      score: number;
+      isWinner?: boolean;
+      stats?: Record<string, unknown>;
+    }>;
+    playedAt?: number;
+  }): string | null {
+    const seen = new Set<string>();
+    const uniquePlayers = (input.players || []).filter((p) => {
+      const cid = (p.clientId || "").trim();
+      if (!cid || seen.has(cid)) return false;
+      seen.add(cid);
+      return true;
+    });
+
+    const playerCount = uniquePlayers.length;
+    if (playerCount === 0) return null;
+
+    const matchId = randomUUID();
+    const playedAt =
+      typeof input.playedAt === "number" && Number.isFinite(input.playedAt)
+        ? Math.round(input.playedAt)
+        : Date.now();
+
+    const insertStmt = this.db.prepare(`
+      INSERT INTO arcade_match_results (
+        match_id, game_type, client_id, nickname, placement,
+        score, trophy_points, is_winner, player_count, stats_json, played_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const tx = this.db.transaction(() => {
+      for (const p of uniquePlayers) {
+        const placement = Math.max(1, Math.round(p.placement || 1));
+        const trophyPoints =
+          playerCount >= 2
+            ? placement === 1
+              ? 3
+              : placement === 2
+              ? 2
+              : placement === 3
+              ? 1
+              : 0
+            : 0;
+        const isWinner =
+          typeof p.isWinner === "boolean"
+            ? p.isWinner
+              ? 1
+              : 0
+            : playerCount >= 2 && placement === 1
+            ? 1
+            : 0;
+
+        insertStmt.run(
+          matchId,
+          input.gameType,
+          p.clientId.trim(),
+          (p.nickname || "Anonymous").trim().slice(0, 60) || "Anonymous",
+          placement,
+          Math.max(0, Math.round(p.score || 0)),
+          trophyPoints,
+          isWinner,
+          playerCount,
+          JSON.stringify(p.stats || {}),
+          playedAt
+        );
+      }
+    });
+
+    try {
+      tx();
+      return matchId;
+    } catch (err) {
+      console.error("[db] Error recording arcade match:", err);
+      return null;
+    }
+  }
+
+  public getTrackPlayRows(
+    sinceMs: number = 0,
+    clientId?: string
+  ): Array<{
+    id: string;
+    provider: string;
+    permalink: string | null;
+    title: string;
+    artist: string;
+    thumbnail: string | null;
+    duration: number;
+    requested_by: string | null;
+    client_id: string | null;
+    played_at: number;
+    votes_count: number;
+    reactions_count: number;
+    was_vibe_skipped: number;
+    was_auto_dj: number;
+    mood: string | null;
+    cached_mood: string | null;
+    cached_genre: string | null;
+    star_count: number;
+  }> {
+    try {
+      const safeSince = Math.max(0, Math.round(sinceMs || 0));
+      const trimmedClient = clientId?.trim() || "";
+      const clientFilter = trimmedClient ? " AND client_id = ?" : "";
+      const sql = `
+        SELECT
+          ts.id,
+          ts.provider,
+          ts.permalink,
+          ts.title,
+          ts.artist,
+          ts.thumbnail,
+          ts.duration,
+          ts.requested_by,
+          ts.client_id,
+          ts.played_at,
+          ts.votes_count,
+          ts.reactions_count,
+          ts.was_vibe_skipped,
+          ts.was_auto_dj,
+          ts.mood,
+          tm.mood AS cached_mood,
+          tm.genre AS cached_genre,
+          COALESCE(cf.star_count, 0) AS star_count
+        FROM (
+          SELECT *
+          FROM track_stats
+          WHERE ${NOT_TESTING_TRACK_SQL}
+            AND played_at >= ?${clientFilter}
+        ) ts
+        LEFT JOIN track_metadata_cache tm ON tm.id = ts.id
+        LEFT JOIN (
+          SELECT track_id, COUNT(*) AS star_count
+          FROM client_favorites
+          GROUP BY track_id
+        ) cf ON cf.track_id = ts.id
+        ORDER BY ts.played_at DESC
+      `;
+      const stmt = this.db.prepare(sql);
+      return (trimmedClient ? stmt.all(safeSince, trimmedClient) : stmt.all(safeSince)) as any[];
+    } catch (err) {
+      console.error("[db] Error getting track play rows:", err);
+      return [];
+    }
+  }
+
+  public getArcadeMatchRows(
+    sinceMs: number = 0,
+    gameType?: string,
+    clientId?: string
+  ): Array<{
+    id: number;
+    match_id: string;
+    game_type: string;
+    client_id: string;
+    nickname: string;
+    placement: number;
+    score: number;
+    trophy_points: number;
+    is_winner: number;
+    player_count: number;
+    stats_json: string;
+    played_at: number;
+  }> {
+    try {
+      const safeSince = Math.max(0, Math.round(sinceMs || 0));
+      const clauses = ["played_at >= ?"];
+      const params: Array<string | number> = [safeSince];
+
+      if (gameType && gameType !== "all") {
+        clauses.push("game_type = ?");
+        params.push(gameType);
+      }
+      if (clientId && clientId.trim()) {
+        clauses.push("client_id = ?");
+        params.push(clientId.trim());
+      }
+
+      const sql = `
+        SELECT
+          id, match_id, game_type, client_id, nickname, placement,
+          score, trophy_points, is_winner, player_count, stats_json, played_at
+        FROM arcade_match_results
+        WHERE ${clauses.join(" AND ")}
+        ORDER BY played_at DESC, placement ASC
+      `;
+      return this.db.prepare(sql).all(...params) as any[];
+    } catch (err) {
+      console.error("[db] Error getting arcade match rows:", err);
+      return [];
+    }
+  }
+
+  public getRhythmScoresSince(
+    sinceMs: number = 0,
+    limit: number = 250
+  ): Array<{
+    id: number;
+    track_id: string;
+    track_title: string;
+    track_artist: string;
+    client_id: string;
+    nickname: string;
+    score: number;
+    accuracy: number;
+    grade: string;
+    created_at: number;
+  }> {
+    try {
+      const safeSince = Math.max(0, Math.round(sinceMs || 0));
+      return this.db
+        .prepare(`
+          SELECT id, track_id, track_title, track_artist, client_id, nickname, score, accuracy, grade, created_at
+          FROM rhythm_scores
+          WHERE created_at >= ?
+          ORDER BY score DESC, created_at DESC
+          LIMIT ?
+        `)
+        .all(safeSince, limit) as any[];
+    } catch (err) {
+      console.error("[db] Error getting rhythm scores since:", err);
       return [];
     }
   }

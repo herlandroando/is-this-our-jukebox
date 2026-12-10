@@ -31,7 +31,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "toggleFavorite"): void;
-  (e: "openLyrics"): void;
   (e: "seek", time: number): void;
   (e: "lockedSeekClick"): void;
   (e: "togglePlay"): void;
@@ -217,18 +216,49 @@ function handleVolumeClick(e: MouseEvent) {
       </div>
     </div>
 
+    <!-- Active Vocal Cut Level Slider (inline when Karaoke Mode is enabled) -->
+    <div
+      v-if="karaokeEnabled"
+      class="flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg bg-[#090b10] border border-[#ff3366]/45 text-xs"
+    >
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-[#ff3366] animate-pulse shrink-0"></span>
+        <span class="font-mono text-[10px] font-bold text-[#ff3366] uppercase">
+          VOCAL CUT
+        </span>
+      </div>
+      <div class="flex items-center gap-2 flex-1 justify-end min-w-0">
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="5"
+          :value="karaokeLevel"
+          aria-label="Vocal cut reduction level"
+          class="flex-1 max-w-[160px] accent-[#ff3366] cursor-pointer h-1.5"
+          @input="(e) => emit('setKaraokeLevel', Number((e.target as HTMLInputElement).value))"
+        />
+        <span class="font-mono text-[10px] tabular-nums text-[#ff3366] font-bold w-8 text-right">
+          {{ karaokeLevel }}%
+        </span>
+      </div>
+    </div>
+
     <!-- Audio Progress Telemetry Seeker -->
     <div class="flex flex-col gap-1">
       <div class="flex items-center justify-between text-[11px] font-mono">
-        <span class="text-[#9ba3b8] uppercase tracking-wider font-semibold">PLAYBACK</span>
+        <span class="text-[#9ba3b8] uppercase tracking-wider font-semibold flex items-center gap-1">
+          <span>PLAYBACK</span>
+          <UiIcon v-if="!canSeekAndVolume" name="lock" :size="10" class="text-[#6c748a]" />
+        </span>
         <span class="text-[#d4ff00] font-bold tabular-nums">
           {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
         </span>
       </div>
 
       <div
-        class="h-2.5 bg-[#090b10] border border-white/20 rounded-full overflow-hidden relative"
-        :class="canSeekAndVolume ? 'cursor-pointer hover:border-[#d4ff00]' : 'cursor-not-allowed'"
+        class="h-2.5 bg-[#090b10] border rounded-full overflow-hidden relative group"
+        :class="canSeekAndVolume ? 'border-white/25 cursor-pointer hover:border-[#d4ff00]' : 'border-white/10 cursor-default'"
         :title="canSeekAndVolume ? 'Click to seek playback' : 'Seek timeline is controlled by Host'"
         @click="handleProgressClick"
       >
@@ -243,12 +273,15 @@ function handleVolumeClick(e: MouseEvent) {
     <div class="flex items-center gap-3">
       <div class="flex-1 flex flex-col gap-1">
         <div class="flex items-center justify-between text-[10px] font-mono">
-          <span class="text-[#9ba3b8] uppercase tracking-wider font-semibold">MASTER VOLUME</span>
+          <span class="text-[#9ba3b8] uppercase tracking-wider font-semibold flex items-center gap-1">
+            <span>MASTER VOLUME</span>
+            <UiIcon v-if="!canSeekAndVolume" name="lock" :size="9" class="text-[#6c748a]" />
+          </span>
           <span class="text-[#00f0ff] font-bold tabular-nums">{{ volume }}%</span>
         </div>
         <div
-          class="h-2 bg-[#090b10] border border-white/15 rounded-full overflow-hidden"
-          :class="canSeekAndVolume ? 'cursor-pointer hover:border-[#00f0ff]' : ''"
+          class="h-2 bg-[#090b10] border rounded-full overflow-hidden"
+          :class="canSeekAndVolume ? 'border-white/20 cursor-pointer hover:border-[#00f0ff]' : 'border-white/10 cursor-default'"
           :title="canSeekAndVolume ? 'Click to adjust Master Volume' : 'Speaker volume is controlled by Host'"
           @click="handleVolumeClick"
         >
@@ -264,7 +297,7 @@ function handleVolumeClick(e: MouseEvent) {
 
     <!-- Transport Controls Row -->
     <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
-      <div class="flex items-center gap-1.5 sm:gap-2">
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
         <!-- Play / Pause -->
         <button
           type="button"
@@ -283,21 +316,32 @@ function handleVolumeClick(e: MouseEvent) {
         </button>
 
         <!-- Direct Skip (Host always; DJ only for own track or Auto-DJ) -->
-        <button
-          v-if="canDirectSkip"
-          type="button"
-          class="h-8 px-2.5 bg-[#161a25] hover:bg-[#1e2433] border border-white/25 hover:border-white text-white rounded-lg font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
-          :title="isHost ? 'Skip track (Host)' : 'Skip your track / Auto-DJ'"
-          aria-label="Skip to next track"
-          @click="emit('skip')"
-        >
-          <UiIcon name="skip-forward" :size="12" />
-          <span>SKIP</span>
-        </button>
+        <template v-if="canDirectSkip">
+          <button
+            type="button"
+            class="h-8 px-2.5 bg-[#161a25] hover:bg-[#1e2433] border border-white/25 hover:border-white text-white rounded-lg font-display font-bold text-xs uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
+            :title="isHost ? 'Skip track (Host)' : 'Skip your track / Auto-DJ'"
+            aria-label="Skip to next track"
+            @click="emit('skip')"
+          >
+            <UiIcon name="skip-forward" :size="12" />
+            <span>SKIP</span>
+          </button>
 
-        <!-- Anonymous Crowd Vibe Check (Vote-to-Skip) -->
+          <!-- Read-only crowd Vibe Check telemetry when coworkers have voted -->
+          <span
+            v-if="(vibeCheck?.voteCount ?? 0) > 0"
+            class="h-8 px-2 rounded-lg bg-[#090b10] border border-[#00f0ff]/35 text-[#00f0ff] font-mono text-[10px] font-bold uppercase flex items-center gap-1 tabular-nums"
+            title="Active crowd Vibe Check skip votes"
+          >
+            <UiIcon name="zap" :size="11" />
+            <span>VIBE {{ vibeCheck?.voteCount ?? 0 }}/{{ vibeCheck?.requiredVotes ?? 2 }}</span>
+          </span>
+        </template>
+
+        <!-- Anonymous Crowd Vibe Check (Vote-to-Skip for non-direct-skippers) -->
         <button
-          v-if="canVibeCheck"
+          v-else-if="canVibeCheck"
           type="button"
           class="h-8 px-2.5 rounded-lg border font-display text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
           :class="[
@@ -305,12 +349,12 @@ function handleVolumeClick(e: MouseEvent) {
               ? 'bg-[#00f0ff] text-[#090b10] border-white'
               : 'bg-[#161a25] text-[#00f0ff] border-[#00f0ff]/40 hover:border-[#00f0ff] hover:text-white',
           ]"
-          title="Vibe Check Anonim — klik untuk vote/batal ganti lagu (nama pemilih tidak ditampilkan)"
-          aria-label="Vote to change vibe / skip track anonymously"
+          title="Anonymous Vibe Check — click to vote or unvote to skip this track"
+          aria-label="Vote to skip track anonymously"
           @click="emit('toggleVibeCheck')"
         >
           <UiIcon name="zap" :size="12" />
-          <span class="hidden sm:inline">{{ hasVibeCheckVoted ? "VOTED" : "GANTI VIBE" }}</span>
+          <span class="hidden sm:inline">{{ hasVibeCheckVoted ? "VOTED" : "VIBE SKIP" }}</span>
           <span class="font-mono text-[10px] font-black tabular-nums px-1 py-0.2 rounded bg-black/25">
             {{ vibeCheck?.voteCount ?? 0 }}/{{ vibeCheck?.requiredVotes ?? 2 }}
           </span>
@@ -335,17 +379,6 @@ function handleVolumeClick(e: MouseEvent) {
       </div>
 
       <div class="flex items-center gap-1.5">
-        <button
-          type="button"
-          class="h-8 px-2.5 bg-[#161a25] hover:border-[#00f0ff] border border-white/20 text-white rounded-lg font-display font-bold text-xs uppercase flex items-center gap-1 cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"
-          title="Open Track Lyrics"
-          aria-label="Open Track Lyrics"
-          @click="emit('openLyrics')"
-        >
-          <UiIcon name="music" :size="12" />
-          <span class="hidden sm:inline">LYRICS</span>
-        </button>
-
         <button
           type="button"
           class="h-8 w-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-[2px_2px_0px_#000]"

@@ -224,6 +224,7 @@ export interface ServerState {
   lyricBombState?: import("./lyricbomb/types.ts").LyricBombState;
   beatSprinterState?: import("./beatsprinter/types.ts").BeatSprinterState;
   voiceStage?: VoiceStageState;
+  chatMedia?: ChatMediaStatus;
 }
 
 export type ClientMessage =
@@ -359,6 +360,9 @@ export type ClientMessage =
       voiceNote?: { dataUrl: string; durationSec: number; peaks?: number[] };
       replyToId?: number;
     }
+  | { type: "chat:updateMediaSettings"; retentionHours: number; token?: string }
+  | { type: "chat:purgeAllMedia"; token?: string }
+  | { type: "chat:toggleReaction"; messageId: number; emoji: string }
   // Live Stage Mic (WebRTC P2P)
   | { type: "voice:joinStage"; rawMode?: boolean }
   | { type: "voice:leaveStage" }
@@ -368,6 +372,8 @@ export type ClientMessage =
   | { type: "voice:signal"; targetClientId: string; signal: VoiceSignalPayload }
   | { type: "voice:kickSpeaker"; targetClientId: string; token?: string }
   | { type: "voice:setLocked"; locked: boolean; token?: string }
+  // Office Charts & Wrapped
+  | { type: "wrapped:share"; timeframe: StatsTimeframe; token?: string }
   | { type: "ping" };
 
 export type ServerMessage =
@@ -496,6 +502,9 @@ export type ServerMessage =
   | { type: "beatsprinter:lobbyCreated"; hostId: string }
   | { type: "beatsprinter:closed" }
   | { type: "chat:new"; message: ChatMessage }
+  | { type: "chat:mediaPurged"; all?: boolean; mediaIds: string[]; messageIds: number[]; status: ChatMediaStatus }
+  | { type: "chat:mediaStatusUpdated"; status: ChatMediaStatus }
+  | { type: "chat:reactionsUpdated"; messageId: number; reactions: ChatMessageReactionSummary[] }
   | { type: "voice:stateSync"; state: VoiceStageState }
   | { type: "voice:listenersSync"; listenerIds: string[] }
   | { type: "voice:listenerJoined"; listenerId: string }
@@ -525,12 +534,33 @@ export interface ChatQuoteMetadata {
   hasVoice?: boolean;
 }
 
+export const CHAT_REACTION_EMOJIS = ["🔥", "❤️", "😂", "👍", "😮", "👏", "🎧", "💀"] as const;
+export type ChatReactionEmoji = (typeof CHAT_REACTION_EMOJIS)[number];
+
+export interface ChatMessageReactionSummary {
+  emoji: string;
+  count: number;
+  clientIds: string[];
+  nicknames: string[];
+}
+
+export interface ChatMediaStatus {
+  retentionHours: number; // 0 = live-only, 1, 6, 24, 72, 168
+  maxBytes: number;
+  activeCount: number;
+  activeBytes: number;
+  nextExpiryAt: number | null;
+}
+
 export interface ChatEphemeralImageMetadata {
   width?: number;
   height?: number;
   mimeType?: string;
   sizeBytes?: number;
   dataUrl?: string;
+  mediaId?: string;
+  mediaUrl?: string;
+  expiresAt?: number;
   expired?: boolean;
 }
 
@@ -540,6 +570,9 @@ export interface ChatEphemeralVoiceMetadata {
   sizeBytes?: number;
   peaks?: number[];
   dataUrl?: string;
+  mediaId?: string;
+  mediaUrl?: string;
+  expiresAt?: number;
   expired?: boolean;
 }
 
@@ -552,8 +585,16 @@ export interface VoiceStageSpeaker {
   joinedAt: number;
 }
 
+export interface VoiceStageListener {
+  clientId: string;
+  nickname: string;
+  role: MemberRole;
+  joinedAt: number;
+}
+
 export interface VoiceStageState {
   speakers: VoiceStageSpeaker[];
+  listeners: VoiceStageListener[];
   listenerCount: number;
   maxSpeakers: number;
   locked: boolean;
@@ -599,5 +640,196 @@ export interface ChatMessage {
     ephemeralVoice?: ChatEphemeralVoiceMetadata;
     replyTo?: ChatQuoteMetadata;
   };
+  reactions?: ChatMessageReactionSummary[];
   createdAt: number;
+}
+
+// --- Office Charts, Wrapped & Unified Arcade Hall of Fame ---
+
+export type StatsTimeframe = "today" | "week" | "month" | "all";
+export type StatsScope = "room" | "mine";
+export type ArcadeGameType = "trivia" | "lyricbomb" | "beatsprinter" | "rhythm";
+
+export interface OfficeSuperlative {
+  id: string;
+  title: string;
+  emoji: string;
+  accent: "lime" | "cyan" | "amber" | "coral";
+  recipientName: string;
+  recipientClientId?: string;
+  statLabel: string;
+  description: string;
+}
+
+export interface ChartTrackEntry {
+  id: string;
+  provider: AudioProvider;
+  permalink?: string;
+  title: string;
+  artist: string;
+  thumbnail: string;
+  duration: number;
+  playCount: number;
+  lastPlayedAt: number;
+  totalVotes: number;
+  totalReactions: number;
+  skipCount: number;
+  starCount: number;
+  mood?: TrackMood;
+  genre?: string;
+  topRequester?: string;
+}
+
+export interface ChartArtistEntry {
+  artist: string;
+  playCount: number;
+  uniqueTracks: number;
+  totalDurationSec: number;
+  topTrackThumbnail?: string;
+  dominantMood?: TrackMood;
+}
+
+export interface DjRankingEntry {
+  rank: number;
+  clientKey: string;
+  clientId?: string;
+  nickname: string;
+  djScore: number;
+  tracksPlayed: number;
+  totalUpvotes: number;
+  totalReactions: number;
+  vibeSkips: number;
+  topMood?: TrackMood;
+  topTrackTitle?: string;
+  badges: string[];
+}
+
+export interface ArcadeGameSummary {
+  wins: number;
+  podiums: number;
+  matches: number;
+  trophyPoints: number;
+  bestScore: number;
+}
+
+export interface ArcadeHallEntry {
+  rank: number;
+  clientId: string;
+  nickname: string;
+  trophyPoints: number;
+  wins: number;
+  podiums: number;
+  matchesPlayed: number;
+  bestScore: number;
+  gameBreakdown: Record<ArcadeGameType, ArcadeGameSummary>;
+}
+
+export interface ArcadeRecentMatch {
+  matchId: string;
+  gameType: ArcadeGameType;
+  playerCount: number;
+  winnerName: string;
+  winnerScore: number;
+  playedAt: number;
+  podium: Array<{
+    rank: number;
+    clientId: string;
+    nickname: string;
+    score: number;
+  }>;
+}
+
+export interface HourlyActivityPoint {
+  hour: number;
+  plays: number;
+  minutes: number;
+}
+
+export interface MoodBreakdownEntry {
+  mood: TrackMood;
+  count: number;
+  percent: number;
+}
+
+export interface OfficeStatsSummary {
+  timeframe: StatsTimeframe;
+  scope: StatsScope;
+  periodLabel: string;
+  generatedAt: number;
+  totals: {
+    plays: number;
+    uniqueTracks: number;
+    uniqueArtists: number;
+    totalMinutes: number;
+    totalUpvotes: number;
+    totalReactions: number;
+    vibeSkips: number;
+    arcadeMatches: number;
+    activeDjs: number;
+  };
+  peakHour: { hour: number; plays: number } | null;
+  dominantMood: TrackMood | null;
+  moodBreakdown: MoodBreakdownEntry[];
+  hourlyActivity: HourlyActivityPoint[];
+  topTracks: ChartTrackEntry[];
+  topArtists: ChartArtistEntry[];
+  djRankings: DjRankingEntry[];
+  superlatives: OfficeSuperlative[];
+  arcadeHall: ArcadeHallEntry[];
+  recentArcadeMatches: ArcadeRecentMatch[];
+  personalRank?: {
+    djRank: number | null;
+    arcadeRank: number | null;
+    favoriteArtist: string | null;
+    topMood: TrackMood | null;
+  };
+}
+
+export interface WrappedStoryPayload {
+  timeframe: StatsTimeframe;
+  scope: StatsScope;
+  periodLabel: string;
+  hasEnoughData: boolean;
+  jukeChanMood: TrackMood;
+  slides: {
+    intro: {
+      totalPlays: number;
+      totalMinutes: number;
+      uniqueTracks: number;
+      uniqueArtists: number;
+      jukeLine: string;
+    };
+    anthem: {
+      track: ChartTrackEntry | null;
+      jukeLine: string;
+    };
+    moodDna: {
+      dominantMood: TrackMood;
+      breakdown: MoodBreakdownEntry[];
+      peakHour: { hour: number; plays: number } | null;
+      jukeLine: string;
+    };
+    djSpotlight: {
+      topDj: DjRankingEntry | null;
+      superlatives: OfficeSuperlative[];
+      personalDjRank: number | null;
+      jukeLine: string;
+    };
+    arcadeSpotlight: {
+      champion: ArcadeHallEntry | null;
+      totalMatches: number;
+      topGame: ArcadeGameType | null;
+      jukeLine: string;
+    };
+    poster: {
+      headline: string;
+      topTracks: ChartTrackEntry[];
+      topArtists: ChartArtistEntry[];
+      topDjName: string | null;
+      arcadeChampName: string | null;
+      dominantMood: TrackMood;
+      totalMinutes: number;
+      totalPlays: number;
+    };
+  };
 }

@@ -1,4 +1,7 @@
 import type {
+  ArcadeGameType,
+  ArcadeHallEntry,
+  ArcadeRecentMatch,
   AudioProvider,
   AutoMixGenerateMode,
   AutoMixSeedConfig,
@@ -11,12 +14,16 @@ import type {
   LyricsData,
   OfficePlaylistAccent,
   OfficePlaylistDetail,
+  OfficeStatsSummary,
   RecentTrackResult,
   RoomFavoriteTrack,
   SearchFilterProvider,
   SearchResult,
+  StatsScope,
+  StatsTimeframe,
   TopTrackResult,
   TrackMood,
+  WrappedStoryPayload,
 } from "./types.ts";
 
 export interface WhoamiResponse {
@@ -333,5 +340,59 @@ export async function deleteRoomGif(id: number, token?: string): Promise<{ succe
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   });
   if (!res.ok) return { success: false };
+  return await res.json();
+}
+
+export async function getOfficeStats(params: {
+  timeframe?: StatsTimeframe;
+  scope?: StatsScope;
+  clientId?: string;
+  includeRhythm?: boolean;
+} = {}): Promise<OfficeStatsSummary> {
+  const qs = new URLSearchParams();
+  if (params.timeframe) qs.set("timeframe", params.timeframe);
+  if (params.scope) qs.set("scope", params.scope);
+  if (params.clientId) qs.set("clientId", params.clientId);
+  if (params.includeRhythm) qs.set("includeRhythm", "true");
+  const res = await fetch(`/api/stats/summary?${qs.toString()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`getOfficeStats failed: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function getOfficeWrapped(params: {
+  timeframe?: StatsTimeframe;
+  scope?: StatsScope;
+  clientId?: string;
+  includeRhythm?: boolean;
+} = {}): Promise<WrappedStoryPayload> {
+  const qs = new URLSearchParams();
+  if (params.timeframe) qs.set("timeframe", params.timeframe);
+  if (params.scope) qs.set("scope", params.scope);
+  if (params.clientId) qs.set("clientId", params.clientId);
+  if (params.includeRhythm) qs.set("includeRhythm", "true");
+  const res = await fetch(`/api/stats/wrapped?${qs.toString()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`getOfficeWrapped failed: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function getArcadeLeaderboard(params: {
+  timeframe?: StatsTimeframe;
+  game?: "all" | ArcadeGameType;
+  limit?: number;
+  includeRhythm?: boolean;
+} = {}): Promise<{
+  timeframe: StatsTimeframe;
+  periodLabel: string;
+  game: "all" | ArcadeGameType;
+  rankings: ArcadeHallEntry[];
+  recentMatches: ArcadeRecentMatch[];
+}> {
+  const qs = new URLSearchParams();
+  if (params.timeframe) qs.set("timeframe", params.timeframe);
+  if (params.game) qs.set("game", params.game);
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.includeRhythm) qs.set("includeRhythm", "true");
+  const res = await fetch(`/api/arcade/leaderboard?${qs.toString()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`getArcadeLeaderboard failed: ${res.statusText}`);
   return await res.json();
 }

@@ -287,4 +287,70 @@ describe("Chat & Activity Log Persistence", () => {
       jukeboxDb.deleteRoomGif(id);
     }
   });
+
+  it("toggles per-message emoji reactions on chat and activity cards and hydrates history", () => {
+    const msg = jukeboxDb.saveChatMessage({
+      clientId: "client-react-host",
+      nickname: "Host",
+      role: "host",
+      category: "song",
+      type: "track_playing",
+      text: "Now playing Plastic Love",
+    });
+
+    const add1 = jukeboxDb.toggleChatReaction({
+      messageId: msg.id,
+      emoji: "🔥",
+      clientId: "c_u1",
+      nickname: "Ando",
+    });
+    expect(add1.ok).toBe(true);
+    expect(add1.added).toBe(true);
+    expect(add1.reactions).toEqual([
+      { emoji: "🔥", count: 1, clientIds: ["c_u1"], nicknames: ["Ando"] },
+    ]);
+
+    const add2 = jukeboxDb.toggleChatReaction({
+      messageId: msg.id,
+      emoji: "🔥",
+      clientId: "c_u2",
+      nickname: "Budi",
+    });
+    expect(add2.reactions[0].count).toBe(2);
+    expect(add2.reactions[0].nicknames).toEqual(["Ando", "Budi"]);
+
+    const addHeart = jukeboxDb.toggleChatReaction({
+      messageId: msg.id,
+      emoji: "❤️",
+      clientId: "c_u1",
+      nickname: "Ando",
+    });
+    expect(addHeart.reactions.length).toBe(2);
+
+    // Hydrates on getChatMessageById & getChatHistory
+    const fetched = jukeboxDb.getChatMessageById(msg.id);
+    expect(fetched?.reactions?.length).toBe(2);
+    const history = jukeboxDb.getChatHistory({ limit: 5 });
+    const inHist = history.messages.find((m) => m.id === msg.id);
+    expect(inHist?.reactions?.[0].count).toBe(2);
+
+    // Toggling same emoji again removes user reaction
+    const remove1 = jukeboxDb.toggleChatReaction({
+      messageId: msg.id,
+      emoji: "🔥",
+      clientId: "c_u1",
+      nickname: "Ando",
+    });
+    expect(remove1.added).toBe(false);
+    expect(remove1.reactions.find((r) => r.emoji === "🔥")?.count).toBe(1);
+
+    // Non-existent message returns ok: false
+    const missing = jukeboxDb.toggleChatReaction({
+      messageId: 99999999,
+      emoji: "🔥",
+      clientId: "c_u1",
+      nickname: "Ando",
+    });
+    expect(missing.ok).toBe(false);
+  });
 });

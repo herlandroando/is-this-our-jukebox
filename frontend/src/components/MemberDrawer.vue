@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import type { MemberInfo, MemberRole, RoomGuardrails } from "../shared/types.ts";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
+import type { ChatMediaStatus, MemberInfo, MemberRole, RoomGuardrails } from "../shared/types.ts";
 import UiIcon, { type IconName } from "./UiIcon.vue";
 import { useFocusTrap } from "../shared/useFocusTrap.ts";
 
@@ -11,6 +11,7 @@ const props = defineProps<{
   isAdmin: boolean;
   djPasscode?: string;
   guardrails?: RoomGuardrails | null;
+  chatMedia?: ChatMediaStatus | null;
 }>();
 
 const emit = defineEmits<{
@@ -19,6 +20,8 @@ const emit = defineEmits<{
   (e: "setDjPasscode", passcode: string): void;
   (e: "resetAllRoles"): void;
   (e: "updateGuardrails", patch: Partial<RoomGuardrails>): void;
+  (e: "updateChatMediaSettings", retentionHours: number): void;
+  (e: "purgeChatMedia"): void;
 }>();
 
 const activeGuardrails = computed<RoomGuardrails>(() => ({
@@ -56,6 +59,67 @@ const quorumPresets = [
   { label: "50%", value: 50 },
   { label: "60%", value: 60 },
 ];
+
+const retentionPresets = [
+  { label: "Live Only", value: 0 },
+  { label: "1h", value: 1 },
+  { label: "6h", value: 6 },
+  { label: "24h", value: 24 },
+  { label: "72h", value: 72 },
+  { label: "7d", value: 168 },
+];
+
+const activeChatMedia = computed<ChatMediaStatus>(() => ({
+  retentionHours: props.chatMedia?.retentionHours ?? 24,
+  maxBytes: props.chatMedia?.maxBytes ?? 200 * 1024 * 1024,
+  activeCount: props.chatMedia?.activeCount ?? 0,
+  activeBytes: props.chatMedia?.activeBytes ?? 0,
+  nextExpiryAt: props.chatMedia?.nextExpiryAt ?? null,
+}));
+
+const activeMediaUsagePercent = computed(() => {
+  if (!activeChatMedia.value.maxBytes) return 0;
+  return Math.min(100, Math.round((activeChatMedia.value.activeBytes / activeChatMedia.value.maxBytes) * 100));
+});
+
+const activeMediaMbLabel = computed(() => {
+  const usedMb = (activeChatMedia.value.activeBytes / (1024 * 1024)).toFixed(1);
+  const maxMb = Math.round(activeChatMedia.value.maxBytes / (1024 * 1024));
+  return `${usedMb} / ${maxMb} MB`;
+});
+
+const nextCleanupLabel = computed(() => {
+  const exp = activeChatMedia.value.nextExpiryAt;
+  if (!exp) return "";
+  const diffMs = exp - Date.now();
+  if (diffMs <= 0) return "next sweep soon";
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return "next purge <1m";
+  if (mins < 60) return `next purge in ${mins}m`;
+  const hours = Math.round(diffMs / 3_600_000);
+  return hours < 48 ? `next purge in ${hours}h` : `next purge in ${Math.round(hours / 24)}d`;
+});
+
+const retentionSummaryText = computed(() => {
+  const h = activeChatMedia.value.retentionHours;
+  if (h <= 0) return "Live-only (not saved to disk)";
+  if (h >= 24 && h % 24 === 0) return `Auto-deletes after ${h / 24}d`;
+  return `Auto-deletes after ${h}h`;
+});
+
+const confirmingPurge = ref(false);
+
+watch(
+  () => props.isOpen,
+  (open) => {
+    if (!open) confirmingPurge.value = false;
+  }
+);
+
+function confirmPurgeMedia() {
+  confirmingPurge.value = false;
+  emit("purgeChatMedia");
+}
 
 const drawerRef = ref<HTMLElement | null>(null);
 useFocusTrap(drawerRef, () => props.isOpen);
@@ -200,7 +264,7 @@ onBeforeUnmount(() => {
               title="Reset all non-Host roles (DJ, VIP, Listener) back to Member"
               @click="emit('resetAllRoles')"
             >
-              Reset Semua Role
+              Reset All Roles
             </button>
           </div>
           <span v-else class="hint">Live room presence</span>
@@ -288,14 +352,14 @@ onBeforeUnmount(() => {
             <span>Room Guardrails &amp; Fair Play</span>
           </span>
           <span class="text-[10px] font-mono text-[#9ba3b8]">
-            {{ isAdmin ? 'LIVE SETTINGS' : 'BERLAKU RATA' }}
+            {{ isAdmin ? 'LIVE SETTINGS' : 'APPLIES TO ALL' }}
           </span>
         </div>
 
         <div v-if="isAdmin" class="flex flex-col gap-2 text-[11px]">
           <!-- Max Duration -->
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[#9ba3b8] font-medium">Maks Durasi</span>
+            <span class="text-[#9ba3b8] font-medium">Max Duration</span>
             <div class="flex items-center gap-1 flex-wrap">
               <button
                 v-for="p in durationPresets"
@@ -316,7 +380,7 @@ onBeforeUnmount(() => {
 
           <!-- Max Queue per Client -->
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[#9ba3b8] font-medium">Maks Antrean / Orang</span>
+            <span class="text-[#9ba3b8] font-medium">Max Queue / Person</span>
             <div class="flex items-center gap-1 flex-wrap">
               <button
                 v-for="p in pendingPresets"
@@ -337,7 +401,7 @@ onBeforeUnmount(() => {
 
           <!-- Anti-Repeat Cooldown -->
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[#9ba3b8] font-medium">Cooldown Duplikat</span>
+            <span class="text-[#9ba3b8] font-medium">Duplicate Cooldown</span>
             <div class="flex items-center gap-1 flex-wrap">
               <button
                 v-for="p in cooldownPresets"
@@ -358,7 +422,7 @@ onBeforeUnmount(() => {
 
           <!-- Vibe Check Quorum -->
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[#9ba3b8] font-medium">Kuorum Vibe Check</span>
+            <span class="text-[#9ba3b8] font-medium">Vibe Check Quorum</span>
             <div class="flex items-center gap-1 flex-wrap">
               <button
                 v-for="p in quorumPresets"
@@ -379,7 +443,7 @@ onBeforeUnmount(() => {
 
           <!-- Fair Turn Toggle -->
           <div class="flex items-center justify-between gap-2 pt-0.5">
-            <span class="text-[#9ba3b8] font-medium">Fair Turn (Antrean Bergantian)</span>
+            <span class="text-[#9ba3b8] font-medium">Fair Turn (Alternating Queue)</span>
             <button
               type="button"
               class="px-2.5 py-0.5 rounded font-mono font-bold border transition-all cursor-pointer"
@@ -397,16 +461,109 @@ onBeforeUnmount(() => {
 
         <div v-else class="flex flex-wrap gap-1.5 text-[10px] font-mono">
           <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-[#d4ff00]">
-            Maks {{ activeGuardrails.maxDurationSec > 0 ? `${Math.round(activeGuardrails.maxDurationSec / 60)}m` : 'Bebas' }}
+            Max {{ activeGuardrails.maxDurationSec > 0 ? `${Math.round(activeGuardrails.maxDurationSec / 60)}m` : 'Unlimited' }}
           </span>
           <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-[#00f0ff]">
-            Kuota {{ activeGuardrails.maxPendingPerClient > 0 ? `${activeGuardrails.maxPendingPerClient} lagu` : 'Bebas' }}
+            Quota {{ activeGuardrails.maxPendingPerClient > 0 ? `${activeGuardrails.maxPendingPerClient} tracks` : 'Unlimited' }}
           </span>
           <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-[#10b981]">
             Fair Turn {{ activeGuardrails.fairTurnEnabled ? 'ON' : 'OFF' }}
           </span>
           <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-white">
             Vibe Check {{ activeGuardrails.vibeCheckQuorumPercent }}%
+          </span>
+        </div>
+      </section>
+
+      <!-- Chat Media Storage & Auto-Delete -->
+      <section class="glass-panel p-3.5 flex flex-col gap-2.5 bg-[#161a25] rounded-xl border border-white/15">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-display font-bold uppercase tracking-wider text-white flex items-center gap-1.5">
+            <UiIcon name="clock" :size="12" class="text-[#d4ff00]" />
+            <span>Chat Media Storage &amp; Auto-Delete</span>
+          </span>
+          <span class="text-[10px] font-mono text-[#9ba3b8] tabular-nums">
+            {{ activeChatMedia.activeCount }} {{ activeChatMedia.activeCount === 1 ? "file" : "files" }}
+          </span>
+        </div>
+
+        <div v-if="isAdmin" class="flex flex-col gap-2.5 text-[11px]">
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[#9ba3b8] font-medium">Auto-Delete Schedule</span>
+              <span class="text-[10px] font-mono text-[#00f0ff]">{{ retentionSummaryText }}</span>
+            </div>
+            <div class="flex items-center gap-1 flex-wrap">
+              <button
+                v-for="p in retentionPresets"
+                :key="p.value"
+                type="button"
+                class="px-2 py-0.5 rounded font-mono font-bold border transition-all cursor-pointer"
+                :class="
+                  activeChatMedia.retentionHours === p.value
+                    ? p.value === 0
+                      ? 'bg-[#ff3366] text-white border-white'
+                      : 'bg-[#d4ff00] text-[#090b10] border-white'
+                    : 'bg-[#090b10] text-[#9ba3b8] border-white/15 hover:text-white'
+                "
+                @click="emit('updateChatMediaSettings', p.value)"
+              >
+                {{ p.label }}
+              </button>
+            </div>
+            <span class="text-[10px] text-[#6c748a]">
+              Applies to new photo &amp; voice note uploads; existing files keep their expiry schedule.
+            </span>
+          </div>
+
+          <div class="flex flex-col gap-1.5 pt-1 border-t border-white/10">
+            <div class="flex items-center justify-between gap-2 text-[10px] font-mono">
+              <span class="text-[#cbd5e1] tabular-nums">{{ activeMediaMbLabel }}</span>
+              <span v-if="nextCleanupLabel" class="text-[#9ba3b8]">{{ nextCleanupLabel }}</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-[#090b10] border border-white/10 overflow-hidden">
+              <div
+                class="h-full bg-[#00f0ff] transition-all duration-300"
+                :style="{ width: `${activeMediaUsagePercent}%` }"
+              />
+            </div>
+
+            <div class="flex items-center justify-end gap-1.5 pt-1">
+              <button
+                v-if="!confirmingPurge"
+                type="button"
+                class="px-2.5 py-1 rounded font-mono font-bold text-[10px] uppercase tracking-wider border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-[#090b10] text-[#ff5a79] border-[#ff5a79]/40 hover:bg-[#ff5a79]/15"
+                :disabled="activeChatMedia.activeCount === 0"
+                @click="confirmingPurge = true"
+              >
+                Clear Media Now
+              </button>
+              <template v-else>
+                <button
+                  type="button"
+                  class="px-2.5 py-1 rounded font-mono font-bold text-[10px] uppercase tracking-wider border bg-[#ff3366] text-white border-white cursor-pointer"
+                  @click="confirmPurgeMedia"
+                >
+                  Confirm Clear ({{ activeChatMedia.activeCount }})
+                </button>
+                <button
+                  type="button"
+                  class="px-2 py-1 rounded font-mono font-bold text-[10px] uppercase tracking-wider border bg-[#090b10] text-[#9ba3b8] border-white/20 hover:text-white cursor-pointer"
+                  @click="confirmingPurge = false"
+                >
+                  Cancel
+                </button>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <div v-else class="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+          <span class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-[#00f0ff]">
+            Photos &amp; Voice Notes: {{ retentionSummaryText }}
+          </span>
+          <span v-if="activeChatMedia.activeCount > 0" class="px-2 py-0.5 rounded bg-[#090b10] border border-white/15 text-[#9ba3b8] tabular-nums">
+            {{ activeMediaMbLabel }}
           </span>
         </div>
       </section>

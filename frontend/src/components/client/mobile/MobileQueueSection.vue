@@ -68,27 +68,6 @@ function quickQueueTrack(track: SearchResult) {
 
 <template>
   <div class="mobile-queue-section flex flex-col gap-3">
-    <!-- Compact Mobile Music Search CTA -->
-    <button
-      class="w-full h-11 px-3 rounded-xl bg-[#11141d] hover:bg-[#171b26] border-2 border-white/18 hover:border-[#d4ff00] flex items-center justify-between text-xs text-[#9ba3b8] transition-all cursor-pointer active:scale-[0.99] shadow-[3px_3px_0px_#000] group"
-      title="Search songs, artists, or browse catalog"
-      @click="emit('openCatalog', '')"
-    >
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-7 h-7 rounded-lg bg-[#d4ff00] text-[#090b10] flex items-center justify-center shrink-0">
-          <UiIcon name="search" :size="13" :strokeWidth="2.4" />
-        </div>
-        <span class="font-medium truncate text-[#9ba3b8] group-hover:text-white transition-colors">
-          Search songs or artists...
-        </span>
-      </div>
-
-      <span class="px-2 py-1 rounded-md text-[10px] font-display font-bold uppercase tracking-wider text-[#090b10] bg-[#00f0ff] flex items-center gap-1 shrink-0">
-        <UiIcon name="sparkles" :size="11" />
-        <span>Catalog</span>
-      </span>
-    </button>
-
     <!-- Live Democratic Queue -->
     <section id="mobile-queue" class="flex flex-col gap-2.5">
       <div class="flex items-center justify-between px-1">
@@ -104,7 +83,20 @@ function quickQueueTrack(track: SearchResult) {
           </h3>
         </div>
 
-        <span class="text-[10px] font-mono text-[#00f0ff] font-bold bg-[#161a25] px-2 py-0.5 rounded border border-[#00f0ff]/30">
+        <button
+          v-if="queue.length > 0 && !isListener"
+          type="button"
+          class="h-7 px-2.5 rounded-lg bg-[#d4ff00] hover:bg-white text-[#090b10] border border-white font-display font-bold text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95 transition-all shadow-[2px_2px_0px_#000]"
+          title="Request a song from the Catalog"
+          @click="emit('openCatalog', '')"
+        >
+          <UiIcon name="plus" :size="11" :strokeWidth="2.5" />
+          <span>Request</span>
+        </button>
+        <span
+          v-else-if="queue.length > 0"
+          class="text-[10px] font-mono text-[#00f0ff] font-bold bg-[#161a25] px-2 py-0.5 rounded border border-[#00f0ff]/30"
+        >
           ▲ TAP TO VOTE
         </span>
       </div>

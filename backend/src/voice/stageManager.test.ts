@@ -87,4 +87,32 @@ describe("VoiceStageManager", () => {
     expect(removed.changed).toBe(true);
     expect(manager.getState().listenerCount).toBe(1);
   });
+
+  it("tracks named Stage Mic listeners, updates nicknames/roles, and cleans up on disconnect", () => {
+    expect(
+      manager.setListening({ clientId: "c_l1", nickname: "Dina", role: "vip" }, true)
+    ).toBe(true);
+    expect(
+      manager.setListening({ clientId: "c_l2", nickname: "Ando", role: "member" }, true)
+    ).toBe(true);
+
+    let state = manager.getState();
+    expect(state.listenerCount).toBe(2);
+    expect(state.listeners.map((l) => `${l.nickname}:${l.role}`)).toEqual([
+      "Dina:vip",
+      "Ando:member",
+    ]);
+
+    expect(manager.updateNicknameOrRole("c_l2", "Ando DJ", "dj")).toBe(true);
+    state = manager.getState();
+    expect(state.listeners.find((l) => l.clientId === "c_l2")).toMatchObject({
+      nickname: "Ando DJ",
+      role: "dj",
+    });
+
+    manager.removeClient("c_l1");
+    state = manager.getState();
+    expect(state.listenerCount).toBe(1);
+    expect(state.listeners.map((l) => l.clientId)).toEqual(["c_l2"]);
+  });
 });

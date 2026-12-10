@@ -264,7 +264,7 @@ onBeforeUnmount(() => {
         : 'bg-[#161a25]/60 text-[#6c748a] border-white/10 opacity-65'
     "
     :disabled="isProcessing"
-    :title="isMicSupported ? 'Record ephemeral voice note (max 20s)' : 'Voice notes require HTTPS (Cloudflare Tunnel) or localhost'"
+    :title="isMicSupported ? 'Record voice note (max 20s)' : 'Voice notes require HTTPS (Cloudflare Tunnel) or localhost'"
     @click="startRecording"
   >
     <UiIcon :name="isMicSupported ? 'mic' : 'mic-off'" :size="15" />

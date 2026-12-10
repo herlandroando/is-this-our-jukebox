@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount } from "vue";
-import type { MemberRole, QueueTrack, TriviaGameState, VibeCheckState } from "../../../shared/types.ts";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
+import type { MemberRole, QueueTrack, StatsTimeframe, TriviaGameState, VibeCheckState } from "../../../shared/types.ts";
 import type { HeadphoneSyncStatus } from "../../../shared/useHeadphoneAudio.ts";
 import DesktopHeader from "./DesktopHeader.vue";
 import DesktopQueueSection from "./DesktopQueueSection.vue";
@@ -76,12 +76,20 @@ const emit = defineEmits<{
   (e: "removeTrack", queueId: string): void;
   (e: "openRhythmModal"): void;
   (e: "openLeaderboardModal"): void;
+  (e: "openChartsModal"): void;
+  (e: "openWrapped", timeframe?: StatsTimeframe): void;
   (e: "openTriviaModal"): void;
   (e: "openLyricBombModal"): void;
   (e: "openBeatSprinterModal"): void;
-  (e: "openGameHub"): void;
   (e: "openMembers"): void;
 }>();
+
+const hasActiveArcadeGame = computed(() => {
+  const t = props.triviaState?.status;
+  const lb = jukeboxClient.lyricBombState.value?.status;
+  const bs = jukeboxClient.beatSprinterState.value?.status;
+  return Boolean((t && t !== "idle") || (lb && lb !== "idle") || (bs && bs !== "idle"));
+});
 
 const {
   onTabSwitch,
@@ -180,16 +188,10 @@ onBeforeUnmount(() => {
       :activeListeners="activeListeners"
       :headphoneCount="headphoneCount"
       :activeTab="activeTab"
-      :queueCount="queue.length"
-      :karaokeEnabled="karaokeEnabled"
       @openPasscodeModal="emit('openPasscodeModal')"
       @updateNickname="emit('updateNickname', $event)"
-      @selectTab="selectChannel($event === 'stage' ? 'none' : ($event as OverlayType))"
       @toggleStageFocus="toggleStageFocus"
-      @openGameHub="emit('openGameHub')"
-      @openTriviaModal="emit('openTriviaModal')"
-      @openRhythmModal="emit('openRhythmModal')"
-      @openLeaderboardModal="emit('openLeaderboardModal')"
+      @openChartsModal="emit('openChartsModal')"
       @openMembers="emit('openMembers')"
     />
 
@@ -236,7 +238,6 @@ onBeforeUnmount(() => {
           :driftMs="driftMs"
           :allowRemoteAudio="allowRemoteAudio"
           @toggleFavorite="emit('toggleFavorite')"
-          @openLyrics="selectChannel('lyrics')"
           @seek="emit('seek', $event)"
           @lockedSeekClick="emit('lockedSeekClick')"
           @togglePlay="emit('togglePlay')"
@@ -259,7 +260,7 @@ onBeforeUnmount(() => {
         :class="activeOverlay === 'none' ? 'col-span-5 xl:col-span-4' : 'col-span-7 xl:col-span-7'"
       >
         <!-- Horizontal Tactical Channel Bar -->
-        <div class="shrink-0 flex flex-wrap items-center gap-1.5 pb-0.5">
+        <div class="zz-channel-dock shrink-0 flex flex-wrap items-center gap-1">
           <PersonaCommandRibbon
             label="Queue"
             icon="list-music"
@@ -293,6 +294,7 @@ onBeforeUnmount(() => {
             icon="gamepad"
             color="red"
             :active="activeOverlay === 'games'"
+            :liveDot="hasActiveArcadeGame"
             shortcut="4"
             :compactTab="true"
             @click="selectChannel('games')"
@@ -317,11 +319,11 @@ onBeforeUnmount(() => {
             <div class="flex items-center justify-between text-xs font-display font-bold uppercase text-white mb-2.5 pb-1.5 border-b border-white/10">
               <span class="flex items-center gap-1.5">
                 <span class="w-2 h-2 rounded-full bg-[#ff3366]"></span>
-                <span>ROOM EMOTES // SHOUTOUTS</span>
+                <span>ROOM EMOTES</span>
               </span>
               <span class="text-[10px] font-mono text-[#00f0ff]">1-TAP REACTION</span>
             </div>
-            <ReactionDock class="w-full" @openChat="selectChannel('chat')" />
+            <ReactionDock class="w-full" />
           </div>
 
           <!-- Up Next Queue Preview -->
@@ -382,15 +384,25 @@ onBeforeUnmount(() => {
             color="lime"
             :badge="queue.length"
             class="h-full min-h-0"
-            @close="toggleStageFocus"
           >
+            <template #actions>
+              <button
+                v-if="queue.length > 0 && myRole !== 'listener'"
+                type="button"
+                class="h-8 px-2.5 rounded-lg bg-[#d4ff00] hover:bg-white text-[#090b10] border border-white font-display font-bold text-[11px] uppercase tracking-wider flex items-center gap-1 cursor-pointer active:scale-95 transition-all shadow-[2px_2px_0px_#000]"
+                title="Request a song from the Catalog"
+                @click="emit('openCatalog', '', 'discover'); selectChannel('catalog')"
+              >
+                <UiIcon name="plus" :size="12" :strokeWidth="2.5" />
+                <span>Request</span>
+              </button>
+            </template>
+
             <div class="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
               <DesktopQueueSection
                 class="flex-1 min-h-0 overflow-y-auto pr-1"
                 :queue="queue"
                 :nickname="nickname"
-                :activeListeners="activeListeners"
-                :headphoneCount="headphoneCount"
                 :myRole="myRole"
                 :currentClientId="currentClientId"
                 @openCatalog="emit('openCatalog', $event, 'discover'); selectChannel('catalog')"
@@ -398,10 +410,9 @@ onBeforeUnmount(() => {
                 @upvote="handleUpvote"
                 @removeVote="emit('removeVote', $event)"
                 @removeTrack="emit('removeTrack', $event)"
-                @openMembers="emit('openMembers')"
               />
               <div class="shrink-0 pt-2 border-t border-white/10">
-                <ReactionDock class="w-full" @openChat="selectChannel('chat')" />
+                <ReactionDock class="w-full" />
               </div>
             </div>
           </PersonaOverlayPanel>
@@ -434,7 +445,6 @@ onBeforeUnmount(() => {
             icon="mic"
             color="lime"
             class="h-full min-h-0"
-            @close="toggleStageFocus"
           >
             <LyricsView
               class="flex-1 min-h-0 h-full"
@@ -445,8 +455,8 @@ onBeforeUnmount(() => {
               :canSeek="Boolean(isHost)"
               :karaokeEnabled="karaokeEnabled"
               :karaokeLevel="karaokeLevel"
+              :hideTransportFooter="true"
               @seek="emit('seek', $event)"
-              @back="selectChannel('queue')"
             />
           </PersonaOverlayPanel>
 
@@ -488,6 +498,7 @@ onBeforeUnmount(() => {
               :currentClientId="currentClientId"
               :myRole="myRole"
               :nickname="nickname"
+              @openWrapped="emit('openWrapped', $event)"
             />
           </PersonaOverlayPanel>
         </div>
